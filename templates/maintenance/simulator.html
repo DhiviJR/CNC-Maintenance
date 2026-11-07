@@ -1,6 +1,11 @@
 {% extends 'base.html' %}
+{% load static %}
 
 {% block title %}Interactive CNC Simulator | CNC Maintenance{% endblock %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="{% static 'maintenance/production_simulator.css' %}">
+{% endblock %}
 
 {% block content %}
 <div class="space-y-6">
@@ -80,6 +85,56 @@
         </div>
         {% endfor %}
     </div>
+
+    <section id="production-simulator-card">
+        <div id="production-simulator-heading">
+            <div>
+                <h2><i class="fa-solid fa-sliders"></i> Production Data Simulator</h2>
+                <p>Enter sample production signals for any simulator card. Saving sends you to the dashboard with that machine’s line selected.</p>
+            </div>
+            {% if selected_simulator_machine %}
+            <span id="production-simulator-machine-badge">{{ selected_simulator_machine.machine_code }}</span>
+            {% endif %}
+        </div>
+
+        {% if simulator_machines %}
+        <form id="production-demo-machine-picker" method="get">
+            <label for="production-demo-machine-select">Choose a simulator CNC</label>
+            <select id="production-demo-machine-select" name="machine" onchange="this.form.submit()">
+                {% for simulator_machine in simulator_machines %}
+                <option value="{{ simulator_machine.machine_code }}" {% if selected_simulator_machine.machine_code == simulator_machine.machine_code %}selected{% endif %}>{{ simulator_machine.machine_code }} — {{ simulator_machine.name }}</option>
+                {% endfor %}
+            </select>
+            <noscript><button type="submit">Load Machine Values</button></noscript>
+        </form>
+        <form id="production-simulation-form" method="post">
+            {% csrf_token %}
+            {{ production_form.machine }}
+            {% if production_form.non_field_errors %}<div id="production-simulator-form-errors">{{ production_form.non_field_errors }}</div>{% endif %}
+            <div id="production-simulator-fields">
+                {% for field in production_form %}
+                {% if field.name != 'machine' %}
+                <div id="production-sim-field-{{ field.name }}">
+                    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                    {{ field }}
+                    {% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}
+                    {% for error in field.errors %}<small class="production-sim-error">{{ error }}</small>{% endfor %}
+                </div>
+                {% endif %}
+                {% endfor %}
+            </div>
+            <div id="production-simulator-actions">
+                <p>Completed parts default to the part counter. Remaining parts default to target minus completed when left blank.</p>
+                <button type="submit"><i class="fa-solid fa-floppy-disk"></i> Save Sample Values &amp; View Dashboard</button>
+            </div>
+        </form>
+        {% else %}
+        <div id="production-simulator-empty">
+            <i class="fa-solid fa-circle-info"></i>
+            <p>No active simulator machines are available.</p>
+        </div>
+        {% endif %}
+    </section>
 
 </div>
 {% endblock %}

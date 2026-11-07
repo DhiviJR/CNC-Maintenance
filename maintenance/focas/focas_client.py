@@ -7,6 +7,28 @@ from ctypes import c_ushort, c_short, c_long, c_char_p, POINTER, byref, Structur
 DEFAULT_FOCAS_PATH = r"C:\Users\LENOVO\Downloads\fanuc-cnc-api-main\fanuc-cnc-api-main"
 
 
+##############################################################################
+# Class Name : ODBPRO
+#
+# Parameters : None.
+#
+# Note       : Holds the current and main FANUC program numbers.
+##############################################################################
+class ODBPRO(Structure):
+    _fields_ = [('dummy', c_short), ('data', c_short), ('mdata', c_short)]
+
+
+##############################################################################
+# Class Name : ODBM
+#
+# Parameters : None.
+#
+# Note       : Holds one FANUC macro variable value and its decimal places.
+##############################################################################
+class ODBM(Structure):
+    _fields_ = [('datano', c_short), ('dummy', c_short), ('mcr_val', c_long), ('dec_val', c_short)]
+
+
 class ODBST(Structure):
     """
     FANUC FOCAS CNC status structure.
@@ -110,6 +132,125 @@ class FanucFocasClient:
             if ret in [-16, -8]:  # Socket error or invalid handle
                 self.disconnect()
             return False, ret
+
+    ##############################################################################
+    # Function Name : read_production_data
+    #
+    # Parameters    : machine - CNC machine settings with its macro addresses.
+    #
+    # Note          : Reads available program, sequence, and configured macro data.
+    ##############################################################################
+    def read_production_data(self, machine):
+        if not self.is_connected:
+            connected, error = self.connect()
+            if not connected:
+                return False, {'error': f"FOCAS connection failed: {error}"}
+
+        result = {
+            'current_program_number': None,
+            'main_program_number': None,
+            'current_program_name': None,
+            'sequence_number': None,
+            'current_program_block': None,
+            'part_counter': None,
+            'required_part_quantity': None,
+            'cycle_time_seconds': None,
+            'active_tool_number': None,
+            'total_machining_time_seconds': None,
+            'automatic_operation_time_seconds': None,
+            'power_on_time_seconds': None,
+            'cutting_time_seconds': None,
+        }
+        errors = []
+
+        try:
+            program = ODBPRO()
+            read_program = self.fwlib.cnc_rdprgnum
+            read_program.argtypes = [c_ushort, POINTER(ODBPRO)]
+            read_program.restype = c_short
+            code = read_program(self.handle, byref(program))
+            if code == 0:
+                result['current_program_number'] = f"O{int(program.data):04d}"
+                result['main_program_number'] = f"O{int(program.mdata):04d}"
+            else:
+                errors.append(f"Program number: FOCAS code {code}")
+        except Exception as error:
+            errors.append(f"Program number: {error}")
+
+        try:
+            sequence = c_long()
+            read_sequence = self.fwlib.cnc_rdseqnum
+            read_sequence.argtypes = [c_ushort, POINTER(c_long)]
+            read_sequence.restype = c_short
+            code = read_sequence(self.handle, byref(sequence))
+            if code == 0:
+                result['sequence_number'] = int(sequence.value)
+                result['current_program_block'] = f"N{int(sequence.value)}"
+            else:
+                errors.append(f"Program sequence: FOCAS code {code}")
+        except Exception as error:
+            errors.append(f"Program sequence: {error}")
+
+        try:
+            read_name = getattr(self.fwlib, 'cnc_exeprgname')
+            read_name.argtypes = [c_ushort, POINTER(c_short), c_char_p]
+            read_name.restype = c_short
+            name_buffer = ctypes.create_string_buffer(256)
+            name_length = c_short(len(name_buffer))
+            code = read_name(self.handle, byref(name_length), name_buffer)
+            if code == 0:
+                program_name = name_buffer.value.decode('utf-8', errors='replace').strip()
+                result['current_program_name'] = program_name
+            else:
+                errors.append(f"Program name: FOCAS code {code}")
+        except Exception as error:
+            errors.append(f"Program name: {error}")
+
+        ##############################################################################
+        # Function Name : read_macro
+        #
+        # Parameters    : configured_number - Machine macro variable number.
+        #                 result_key - Production value name to update.
+        #                 prefix - Optional label added to the value.
+        #
+        # Note          : Reads one configured numeric macro variable.
+        ##############################################################################
+        def read_macro(configured_number, result_key, prefix=''):
+            if not configured_number:
+                errors.append(f"{result_key.replace('_', ' ').title()}: macro number not configured")
+                return
+            try:
+                macro = ODBM()
+                read_value = self.fwlib.cnc_rdmacro
+                read_value.argtypes = [c_ushort, c_short, c_short, POINTER(ODBM)]
+                read_value.restype = c_short
+                code = read_value(self.handle, int(configured_number), 10, byref(macro))
+                if code != 0:
+                    errors.append(f"Macro #{configured_number}: FOCAS code {code}")
+                    return
+                value = float(macro.mcr_val) / (10 ** int(macro.dec_val))
+                if result_key in ['part_counter', 'required_part_quantity']:
+                    value = max(0, int(round(value)))
+                elif result_key.endswith('_seconds'):
+                    value = max(0, int(round(value)))
+                if prefix == 'T':
+                    result[result_key] = f"T{int(value):02d}"
+                else:
+                    result[result_key] = value
+            except Exception as error:
+                errors.append(f"Macro #{configured_number}: {error}")
+
+        read_macro(machine.part_counter_macro_number, 'part_counter')
+        read_macro(machine.required_quantity_macro_number, 'required_part_quantity')
+        read_macro(machine.cycle_time_macro_number, 'cycle_time_seconds')
+        read_macro(machine.active_tool_macro_number, 'active_tool_number', 'T')
+        read_macro(machine.total_machining_time_macro_number, 'total_machining_time_seconds')
+        read_macro(machine.automatic_operation_time_macro_number, 'automatic_operation_time_seconds')
+        read_macro(machine.power_on_time_macro_number, 'power_on_time_seconds')
+        read_macro(machine.cutting_time_macro_number, 'cutting_time_seconds')
+
+        result['errors'] = errors
+        return True, result
 
     def disconnect(self):
         """Releases the FOCAS library handle."""

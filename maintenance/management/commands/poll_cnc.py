@@ -1,6 +1,6 @@
 import time
 from django.core.management.base import BaseCommand
-from maintenance.models import CNCMachine
+from maintenance.models import CNCMachine, CNCProductionData
 from maintenance.focas.collector import TelemetryCollector
 from maintenance.focas.focas_client import FanucFocasClient
 from maintenance.focas.simulator import CNCSimulator
@@ -55,6 +55,37 @@ class Command(BaseCommand):
                             self.stdout.write(self.style.SUCCESS(
                                 f"[{m.machine_code}] FOCAS Read OK: {res['derived_status']} | Mode: {res['aut_mode_name']} | Run: {res['run_status_name']} | Motion: {res['motion_status_name']} (aut={raw.get('aut')}, run={raw.get('run')}, motion={raw.get('motion')}, emg={raw.get('emergency')}, alm={raw.get('alarm')})"
                             ))
+                            production_data = CNCProductionData.objects.filter(machine=m).first()
+                            if production_data:
+                                production_values = [
+                                    ('Current program number', production_data.current_program_number),
+                                    ('Main program number', production_data.main_program_number),
+                                    ('Current program name', production_data.current_program_name),
+                                    ('Current program block', production_data.current_program_block),
+                                    ('Sequence number', production_data.sequence_number),
+                                    ('Part counter', production_data.part_counter),
+                                    ('Required part quantity', production_data.required_part_quantity),
+                                    ('Completed quantity', production_data.completed_quantity),
+                                    ('Remaining quantity', production_data.remaining_quantity),
+                                    ('Cycle start time', production_data.cycle_start_time),
+                                    ('Cycle end time', production_data.cycle_end_time),
+                                    ('Cycle time (seconds)', production_data.cycle_time_seconds),
+                                    ('Total machining time (seconds)', production_data.total_machining_time_seconds),
+                                    ('Automatic operation time (seconds)', production_data.automatic_operation_time_seconds),
+                                    ('Power-on time (seconds)', production_data.power_on_time_seconds),
+                                    ('Cutting time (seconds)', production_data.cutting_time_seconds),
+                                    ('Active tool number', production_data.active_tool_number),
+                                ]
+                                self.stdout.write("  Production Data:")
+                                for label, value in production_values:
+                                    display_value = value if value is not None and value != '' else 'Not available'
+                                    self.stdout.write(f"    {label}: {display_value}")
+                                if production_data.last_error:
+                                    self.stdout.write(self.style.WARNING(f"    Read notes: {production_data.last_error}"))
+                            else:
+                                self.stdout.write(self.style.WARNING(
+                                    "  Production Data: no snapshot yet; verify the database migration and machine macro settings."
+                                ))
                         else:
                             self.stdout.write(self.style.ERROR(f"[{m.machine_code}] FOCAS Read Failed: {res}"))
 

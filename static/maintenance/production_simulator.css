@@ -1,0 +1,167 @@
+#production-simulator-card {
+    overflow: hidden;
+    border: 1px solid #dce6f1;
+    border-radius: 16px;
+    background: #fff;
+    box-shadow: 0 5px 18px rgb(32 61 100 / 6%);
+}
+
+#production-simulator-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    border-bottom: 1px solid #e7edf5;
+    background: linear-gradient(105deg, #f2f7ff, #fff);
+    padding: 20px 22px;
+}
+
+#production-simulator-heading h2 {
+    color: #183254;
+    font-size: 18px;
+    font-weight: 800;
+}
+
+#production-simulator-heading h2 i {
+    margin-right: 7px;
+    color: #7856d8;
+}
+
+#production-simulator-heading p {
+    margin-top: 5px;
+    color: #71829a;
+    font-size: 12px;
+}
+
+#production-simulator-machine-badge {
+    flex: 0 0 auto;
+    border: 1px solid #d8ccff;
+    border-radius: 999px;
+    background: #f3efff;
+    padding: 6px 11px;
+    color: #6844c1;
+    font-size: 11px;
+    font-weight: 800;
+}
+
+#production-demo-machine-picker {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    border-bottom: 1px solid #edf1f6;
+    padding: 14px 22px;
+}
+#production-demo-machine-picker label { color: #536984; font-size: 11px; font-weight: 750; }
+#production-demo-machine-picker select {
+    min-width: 250px;
+    min-height: 38px;
+    border: 1px solid #d6e1ef;
+    border-radius: 9px;
+    background: #fff;
+    padding: 7px 10px;
+    color: #1d3455;
+    font-size: 12px;
+}
+#production-demo-machine-picker button {
+    border: 0;
+    border-radius: 8px;
+    background: #2878df;
+    padding: 8px 12px;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 800;
+}
+
+#production-simulation-form { padding: 20px 22px; }
+#production-simulator-fields {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+}
+
+#production-simulation-form label {
+    display: block;
+    margin-bottom: 5px;
+    color: #536984;
+    font-size: 11px;
+    font-weight: 750;
+}
+
+#production-simulation-form input,
+#production-simulation-form select {
+    width: 100%;
+    min-height: 39px;
+    border: 1px solid #d6e1ef;
+    border-radius: 9px;
+    background: #fff;
+    padding: 8px 10px;
+    color: #1d3455;
+    font-size: 12px;
+    outline: none;
+}
+
+#production-simulation-form input:focus,
+#production-simulation-form select:focus {
+    border-color: #70a7eb;
+    box-shadow: 0 0 0 3px rgb(59 130 246 / 12%);
+}
+
+#production-simulation-form small {
+    display: block;
+    margin-top: 4px;
+    color: #74859b;
+    font-size: 10px;
+}
+
+#production-simulation-form .production-sim-error,
+#production-simulator-form-errors { color: #bd3833; }
+#production-simulator-form-errors { margin-bottom: 12px; font-size: 12px; }
+
+#production-simulator-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    margin-top: 20px;
+    border-top: 1px solid #e8edf4;
+    padding-top: 16px;
+}
+
+#production-simulator-actions p { color: #72829a; font-size: 11px; }
+#production-simulator-actions button {
+    flex: 0 0 auto;
+    border: 0;
+    border-radius: 9px;
+    background: #2878df;
+    padding: 10px 14px;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 4px 10px rgb(37 99 235 / 18%);
+}
+#production-simulator-actions button:hover { background: #1d65c1; }
+#production-simulator-actions button i { margin-right: 5px; }
+
+#production-simulator-empty {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 20px 22px;
+    color: #687d98;
+    font-size: 12px;
+}
+#production-simulator-empty i { color: #397ed1; }
+
+@media (max-width: 900px) {
+    #production-simulator-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 560px) {
+    #production-simulator-heading { align-items: flex-start; flex-direction: column; padding: 16px; }
+    #production-demo-machine-picker { align-items: stretch; flex-direction: column; padding: 14px 16px; }
+    #production-demo-machine-picker select { width: 100%; min-width: 0; }
+    #production-simulation-form { padding: 16px; }
+    #production-simulator-fields { grid-template-columns: 1fr; }
+    #production-simulator-actions { align-items: stretch; flex-direction: column; }
+}

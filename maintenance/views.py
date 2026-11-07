@@ -23,12 +23,13 @@ from .models import (
     SparePart,
     BreakdownTicket,
     TicketSpareUsage,
-    MachineStateLog
+    MachineStateLog,
+    CNCProductionData
 )
 from .focas.simulator import CNCSimulator
 from .focas.collector import TelemetryCollector
 from .Backend.login_config import LOGIN_CREDENTIALS, LOGIN_ROLES
-from .Backend.forms import MachineForm
+from .Backend.forms import MachineForm, ProductionSimulationForm
 from .templatetags.duration_tags import format_duration
 
 import openpyxl
@@ -344,7 +345,6 @@ def api_dashboard_data(request):
         'UNDER_MAINTENANCE': machines.filter(current_status='UNDER_MAINTENANCE').count(),
         'OFFLINE': machines.filter(current_status='OFFLINE').count(),
     }
-
     active_tickets = list(BreakdownTicket.objects.filter(
         status__in=['OPEN_ALARM', 'ACKNOWLEDGED', 'UNDER_REPAIR']
     ).values(
@@ -360,6 +360,152 @@ def api_dashboard_data(request):
         'machines': machine_list,
         'active_tickets': active_tickets,
         'server_time': timezone.now().strftime("%Y-%m-%d %H:%M:%S")
+    })
+
+
+##############################################################################
+# Function Name : production_dashboard_view
+#
+# Parameters    : request - The current web request.
+#
+# Note          : Shows live CNC status and collected production signals.
+##############################################################################
+def production_dashboard_view(request):
+    """Shows production monitoring data that the current FOCAS collector records."""
+    all_machines = CNCMachine.objects.filter(is_active=True).order_by('line_name', 'machine_code')
+    lines = all_machines.values_list('line_name', flat=True).distinct().order_by('line_name')
+    selected_line = request.GET.get('line', '')
+    selected_machine = request.GET.get('machine', '')
+    period = request.GET.get('period', '24h')
+    if period not in {'24h', '7d'}:
+        period = '24h'
+
+    machines = all_machines
+    if selected_line == '__unassigned__':
+        machines = machines.filter(line_name='')
+    elif selected_line:
+        machines = machines.filter(line_name=selected_line)
+    machine_options = machines
+    if selected_machine:
+        machines = machines.filter(machine_code=selected_machine)
+
+    now = timezone.now()
+    period_start = now - (timedelta(days=7) if period == '7d' else timedelta(hours=24))
+    status_counts = {
+        'RUNNING': machines.filter(current_status='RUNNING').count(),
+        'IDLE': machines.filter(current_status='IDLE').count(),
+        'DOWN': machines.filter(current_status__in=['ALARM', 'EMERGENCY_STOP', 'UNDER_MAINTENANCE']).count(),
+        'OFFLINE': machines.filter(current_status='OFFLINE').count(),
+    }
+    production_totals = CNCProductionData.objects.filter(machine__in=machines).aggregate(
+        completed=Sum('completed_quantity'),
+        target=Sum('required_part_quantity'),
+        remaining=Sum('remaining_quantity'),
+    )
+    machines_reporting_production = CNCProductionData.objects.filter(
+        machine__in=machines,
+        part_counter__isnull=False,
+    ).count()
+    total_completed_quantity = production_totals['completed'] or 0
+    total_target_quantity = production_totals['target'] or 0
+    total_remaining_quantity = production_totals['remaining']
+    if total_remaining_quantity is None:
+        total_remaining_quantity = max(0, total_target_quantity - total_completed_quantity)
+    production_progress_percent = min(100, round(total_completed_quantity * 100 / total_target_quantity)) if total_target_quantity else 0
+    remaining_percent = min(100, round(total_remaining_quantity * 100 / total_target_quantity)) if total_target_quantity else 0
+    reporting_percent = round(machines_reporting_production * 100 / machines.count()) if machines.exists() else 0
+
+    state_seconds = {'RUNNING': 0, 'IDLE': 0, 'DOWN': 0, 'OFFLINE': 0}
+    state_logs = MachineStateLog.objects.filter(machine__in=machines).filter(
+        Q(end_time__isnull=True) | Q(end_time__gte=period_start)
+    ).filter(start_time__lte=now)
+    bucket_floor = period_start.replace(minute=0, second=0, microsecond=0)
+    trend_buckets = []
+    bucket_cursor = bucket_floor
+    while bucket_cursor < now:
+        trend_buckets.append({
+            'start': max(bucket_cursor, period_start),
+            'end': min(bucket_cursor + timedelta(hours=1), now),
+            'seconds': {'RUNNING': 0, 'IDLE': 0, 'DOWN': 0, 'OFFLINE': 0},
+        })
+        bucket_cursor += timedelta(hours=1)
+
+    for state_log in state_logs:
+        log_start = max(state_log.start_time, period_start)
+        log_end = min(state_log.end_time or now, now)
+        elapsed = max(0, int((log_end - log_start).total_seconds()))
+        state_group = state_log.state
+        if state_group in ['ALARM', 'EMERGENCY_STOP', 'UNDER_MAINTENANCE']:
+            state_group = 'DOWN'
+        if state_group in state_seconds:
+            state_seconds[state_group] += elapsed
+            overlap_cursor = log_start
+            while overlap_cursor < log_end:
+                bucket_index = int((overlap_cursor - bucket_floor).total_seconds() // 3600)
+                if bucket_index >= len(trend_buckets):
+                    break
+                bucket = trend_buckets[bucket_index]
+                overlap_end = min(log_end, bucket['end'])
+                bucket['seconds'][state_group] += max(0, int((overlap_end - overlap_cursor).total_seconds()))
+                overlap_cursor = overlap_end
+
+    trend_labels = [
+        bucket['start'].strftime('%H:%M' if period == '24h' else '%d %b %H:%M')
+        for bucket in trend_buckets
+    ]
+    trend_series = []
+    for state_key, state_label, color in [
+        ('RUNNING', 'Running', '#2780e7'),
+        ('IDLE', 'Idle', '#18ad6d'),
+        ('DOWN', 'Down / Maintenance', '#eb5551'),
+        ('OFFLINE', 'Offline', '#98a8bd'),
+    ]:
+        series_values = []
+        for bucket in trend_buckets:
+            recorded_seconds = sum(bucket['seconds'].values())
+            series_values.append(
+                round(bucket['seconds'][state_key] * 100 / recorded_seconds, 1)
+                if recorded_seconds else None
+            )
+        trend_series.append({'label': state_label, 'data': series_values, 'borderColor': color})
+
+    active_breakdowns = BreakdownTicket.objects.filter(
+        machine__in=machines,
+        status__in=['OPEN_ALARM', 'ACKNOWLEDGED', 'UNDER_REPAIR'],
+    ).select_related('machine').order_by('-alarm_time')[:8]
+
+    return render(request, 'maintenance/production_dashboard.html', {
+        'machines': machines.select_related('production_line', 'production_data'),
+        'machine_options': machine_options,
+        'lines': lines,
+        'selected_line': selected_line,
+        'selected_machine': selected_machine,
+        'period': period,
+        'period_label': 'Last 7 days' if period == '7d' else 'Last 24 hours',
+        'machine_count': machines.count(),
+        'total_completed_quantity': total_completed_quantity,
+        'total_target_quantity': total_target_quantity,
+        'total_remaining_quantity': total_remaining_quantity,
+        'machines_reporting_production': machines_reporting_production,
+        'production_progress_percent': production_progress_percent,
+        'remaining_percent': remaining_percent,
+        'reporting_percent': reporting_percent,
+        'production_gauge_offset': round(236 * (1 - production_progress_percent / 100), 1),
+        'remaining_gauge_offset': round(236 * (1 - remaining_percent / 100), 1),
+        'reporting_gauge_offset': round(236 * (1 - reporting_percent / 100), 1),
+        'status_counts': status_counts,
+        'state_labels_json': ['Running', 'Idle', 'Down / Maintenance', 'Offline'],
+        'state_values_json': [
+            round(state_seconds['RUNNING'] / 3600, 2),
+            round(state_seconds['IDLE'] / 3600, 2),
+            round(state_seconds['DOWN'] / 3600, 2),
+            round(state_seconds['OFFLINE'] / 3600, 2),
+        ],
+        'state_trend_labels_json': trend_labels,
+        'state_trend_series_json': trend_series,
+        'state_seconds': state_seconds,
+        'active_breakdowns': active_breakdowns,
+        'refreshed_at': now,
     })
 
 
@@ -960,10 +1106,71 @@ def preventive_maintenance_view(request):
 def simulator_view(request):
     """
     Interactive CNC Simulator Control Panel.
-    Allows testing state transitions (Running, Idle, Alarm, E-Stop) for any machine.
+    Allows testing controller states and editing production signals for simulator machines.
     """
     machines = CNCMachine.objects.filter(is_active=True).order_by('machine_code')
-    return render(request, 'maintenance/simulator.html', {'machines': machines})
+    simulator_machines = machines
+    requested_machine = request.POST.get('machine') if request.method == 'POST' else request.GET.get('machine')
+    selected_machine = simulator_machines.filter(machine_code=requested_machine).first() if requested_machine else simulator_machines.first()
+
+    if request.method == 'POST':
+        production_form = ProductionSimulationForm(request.POST)
+        if production_form.is_valid():
+            form_values = production_form.cleaned_data.copy()
+            production_machine = form_values.pop('machine')
+            previous_data = CNCProductionData.objects.filter(machine=production_machine).first()
+            if previous_data:
+                for field_name, field_value in form_values.items():
+                    if field_value in (None, ''):
+                        form_values[field_name] = getattr(previous_data, field_name)
+            if (
+                form_values['part_counter'] is not None
+                and form_values['completed_quantity'] is None
+            ) or (
+                previous_data
+                and form_values['part_counter'] != previous_data.part_counter
+                and form_values['completed_quantity'] == previous_data.completed_quantity
+            ):
+                form_values['completed_quantity'] = form_values['part_counter']
+            if (
+                (form_values['remaining_quantity'] is None or (
+                    previous_data
+                    and form_values['remaining_quantity'] == previous_data.remaining_quantity
+                    and (
+                        form_values['required_part_quantity'] != previous_data.required_part_quantity
+                        or form_values['completed_quantity'] != previous_data.completed_quantity
+                    )
+                ))
+                and form_values['required_part_quantity'] is not None
+                and form_values['completed_quantity'] is not None
+            ):
+                form_values['remaining_quantity'] = max(
+                    0,
+                    form_values['required_part_quantity'] - form_values['completed_quantity'],
+                )
+            if not form_values['current_program_block'] and form_values['sequence_number'] is not None:
+                form_values['current_program_block'] = f"N{form_values['sequence_number']}"
+            form_values['last_error'] = ''
+            CNCProductionData.objects.update_or_create(machine=production_machine, defaults=form_values)
+            messages.success(request, f"Sample production values saved for {production_machine.machine_code}.")
+            dashboard_url = reverse('production_dashboard')
+            return redirect(f"{dashboard_url}?{urlencode({'line': production_machine.line_name})}")
+    else:
+        initial_values = {'machine': selected_machine}
+        if selected_machine:
+            production_data = CNCProductionData.objects.filter(machine=selected_machine).first()
+            if production_data:
+                for field_name in ProductionSimulationForm.base_fields:
+                    if field_name != 'machine':
+                        initial_values[field_name] = getattr(production_data, field_name)
+        production_form = ProductionSimulationForm(initial=initial_values)
+
+    return render(request, 'maintenance/simulator.html', {
+        'machines': machines,
+        'simulator_machines': simulator_machines,
+        'selected_simulator_machine': selected_machine,
+        'production_form': production_form,
+    })
 
 
 @require_POST

@@ -4,6 +4,7 @@ from . import views
 urlpatterns = [
     # 1. Executive Analytics & Dashboard (Section 4)
     path('', views.dashboard_view, name='dashboard'),
+    path('production/', views.production_dashboard_view, name='production_dashboard'),
     path('api/dashboard-data/', views.api_dashboard_data, name='api_dashboard_data'),
 
     # 2. CNC Fleet & QR Management

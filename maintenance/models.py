@@ -51,6 +51,23 @@ class CNCMachine(models.Model):
         help_text="Select Production Line from Master Table"
     )
     line_name = models.CharField(max_length=100, default="", verbose_name="Line Name")
+    part_counter_macro_number = models.PositiveIntegerField(
+        null=True, blank=True, verbose_name="Part Counter Macro Number",
+        help_text="FANUC macro variable number used by this machine for completed part count."
+    )
+    required_quantity_macro_number = models.PositiveIntegerField(
+        null=True, blank=True, verbose_name="Required Quantity Macro Number",
+        help_text="Machine-specific macro variable number containing the active production target."
+    )
+    active_tool_macro_number = models.PositiveIntegerField(
+        null=True, blank=True, verbose_name="Active Tool Macro Number",
+        help_text="Optional machine-specific macro variable number for the active tool."
+    )
+    total_machining_time_macro_number = models.PositiveIntegerField(null=True, blank=True, verbose_name="Total Machining Time Macro Number", help_text="Optional macro variable containing total machining seconds.")
+    automatic_operation_time_macro_number = models.PositiveIntegerField(null=True, blank=True, verbose_name="Automatic Operation Time Macro Number", help_text="Optional macro variable containing automatic operation seconds.")
+    power_on_time_macro_number = models.PositiveIntegerField(null=True, blank=True, verbose_name="Power On Time Macro Number", help_text="Optional macro variable containing power-on seconds.")
+    cutting_time_macro_number = models.PositiveIntegerField(null=True, blank=True, verbose_name="Cutting Time Macro Number", help_text="Optional macro variable containing cutting seconds.")
+    cycle_time_macro_number = models.PositiveIntegerField(null=True, blank=True, verbose_name="Cycle Time Macro Number", help_text="Optional macro variable containing the latest cycle time in seconds.")
     service_frequency = models.PositiveSmallIntegerField(
         choices=SERVICE_FREQUENCY_CHOICES,
         default=1,
@@ -359,4 +376,38 @@ class MachineStateLog(models.Model):
 
     def __str__(self):
         return f"{self.machine.machine_code} - {self.state} at {self.start_time}"
+
+
+##############################################################################
+# Class Name : CNCProductionData
+#
+# Parameters : None.
+#
+# Note       : Stores the latest production values read from one CNC machine.
+##############################################################################
+class CNCProductionData(models.Model):
+    machine = models.OneToOneField(
+        CNCMachine,
+        on_delete=models.CASCADE,
+        related_name='production_data',
+    )
+    current_program_number = models.CharField(max_length=30, blank=True, default="")
+    main_program_number = models.CharField(max_length=30, blank=True, default="")
+    current_program_name = models.CharField(max_length=160, blank=True, default="")
+    current_program_block = models.CharField(max_length=80, blank=True, default="")
+    sequence_number = models.BigIntegerField(null=True, blank=True)
+    part_counter = models.PositiveBigIntegerField(null=True, blank=True)
+    required_part_quantity = models.PositiveBigIntegerField(null=True, blank=True)
+    completed_quantity = models.PositiveBigIntegerField(null=True, blank=True)
+    remaining_quantity = models.PositiveBigIntegerField(null=True, blank=True)
+    cycle_start_time = models.DateTimeField(null=True, blank=True)
+    cycle_end_time = models.DateTimeField(null=True, blank=True)
+    cycle_time_seconds = models.PositiveIntegerField(null=True, blank=True)
+    total_machining_time_seconds = models.PositiveBigIntegerField(null=True, blank=True)
+    automatic_operation_time_seconds = models.PositiveBigIntegerField(null=True, blank=True)
+    power_on_time_seconds = models.PositiveBigIntegerField(null=True, blank=True)
+    cutting_time_seconds = models.PositiveBigIntegerField(null=True, blank=True)
+    active_tool_number = models.CharField(max_length=30, blank=True, default="")
+    last_error = models.TextField(blank=True, default="")
+    last_updated_at = models.DateTimeField(auto_now=True)
 

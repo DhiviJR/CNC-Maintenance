@@ -91,6 +91,10 @@
                         <i class="fa-solid fa-chart-line w-6 text-center text-base mr-2"></i> Dashboard
                     </a>
 
+                    <a href="{% url 'production_dashboard' %}" class="flex items-center px-3 py-2.5 text-sm font-semibold rounded-lg transition-colors {% if request.resolver_match.url_name == 'production_dashboard' %}bg-blue-600 text-white shadow-sm{% else %}text-slate-300 hover:bg-slate-800 hover:text-white{% endif %}">
+                        <i class="fa-solid fa-industry w-6 text-center text-base mr-2"></i> Production Dashboard
+                    </a>
+
                     <a href="{% url 'machine_list' %}" class="flex items-center px-3 py-2.5 text-sm font-semibold rounded-lg transition-colors {% if request.resolver_match.url_name == 'machine_list' or request.resolver_match.url_name == 'machine_detail' %}bg-blue-600 text-white shadow-sm{% else %}text-slate-300 hover:bg-slate-800 hover:text-white{% endif %}">
                         <i class="fa-solid fa-industry w-6 text-center text-base mr-2"></i> CNC Machines
                     </a>

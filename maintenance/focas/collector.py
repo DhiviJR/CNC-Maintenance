@@ -1,6 +1,6 @@
 import logging
 from django.utils import timezone
-from maintenance.models import CNCMachine, BreakdownTicket, MachineStateLog
+from maintenance.models import CNCMachine, BreakdownTicket, MachineStateLog, CNCProductionData
 from .focas_client import FanucFocasClient
 from .decoder import FocasDecoder
 
@@ -134,7 +134,55 @@ class TelemetryCollector:
         success, result = client.read_status()
         if success:
             decoded = FocasDecoder.decode(result)
+            previous_status = machine.current_status
             cls.process_machine_telemetry(machine, decoded)
+
+            production_data, _ = CNCProductionData.objects.get_or_create(machine=machine)
+            if machine.current_status == 'RUNNING' and (previous_status != 'RUNNING' or not production_data.cycle_start_time):
+                production_data.cycle_start_time = now
+                production_data.cycle_end_time = None
+                production_data.cycle_time_seconds = None
+            elif previous_status == 'RUNNING' and machine.current_status != 'RUNNING' and production_data.cycle_start_time:
+                production_data.cycle_end_time = now
+                production_data.cycle_time_seconds = max(
+                    0,
+                    int((production_data.cycle_end_time - production_data.cycle_start_time).total_seconds()),
+                )
+
+            read_production_data = getattr(client, 'read_production_data', None)
+            if callable(read_production_data):
+                production_success, production_result = read_production_data(machine)
+                if production_success:
+                    for field_name in [
+                        'current_program_number',
+                        'main_program_number',
+                        'current_program_name',
+                        'current_program_block',
+                        'sequence_number',
+                        'part_counter',
+                        'required_part_quantity',
+                        'cycle_time_seconds',
+                        'active_tool_number',
+                        'total_machining_time_seconds',
+                        'automatic_operation_time_seconds',
+                        'power_on_time_seconds',
+                        'cutting_time_seconds',
+                    ]:
+                        value = production_result.get(field_name)
+                        if value is not None:
+                            setattr(production_data, field_name, value)
+
+                    if production_data.part_counter is not None:
+                        production_data.completed_quantity = production_data.part_counter
+                    if production_data.required_part_quantity is not None and production_data.completed_quantity is not None:
+                        production_data.remaining_quantity = max(
+                            0,
+                            production_data.required_part_quantity - production_data.completed_quantity,
+                        )
+                    production_data.last_error = '; '.join(production_result.get('errors', []))
+                else:
+                    production_data.last_error = str(production_result)
+            production_data.save()
             return True, decoded
         else:
             logger.warning(f"FOCAS read failed for {machine.machine_code}: {result}")

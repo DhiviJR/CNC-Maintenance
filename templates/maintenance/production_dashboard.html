@@ -1,0 +1,291 @@
+{% extends 'base.html' %}
+{% load static %}
+{% load duration_tags %}
+
+{% block title %}Production Dashboard | CNC Maintenance{% endblock %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="{% static 'maintenance/production_dashboard.css' %}">
+{% endblock %}
+
+{% block content %}
+<div id="production-dashboard-page" class="space-y-6">
+    <section id="production-dashboard-header" class="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div>
+            <div class="flex items-center gap-3">
+                <span id="production-dashboard-icon"><i class="fa-solid fa-industry"></i></span>
+                <div>
+                    <h1 class="text-2xl font-bold tracking-tight text-slate-900">Production Dashboard</h1>
+                    <p class="mt-1 text-sm text-slate-500">Live CNC activity, machine state history, and production signal readiness.</p>
+                </div>
+            </div>
+        </div>
+        <div class="flex items-center gap-3">
+            <span class="rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700"><i class="fa-solid fa-circle text-[8px] mr-1"></i> Controller status</span>
+            <a href="{% url 'production_dashboard' %}?{% if selected_line %}line={{ selected_line|urlencode }}&amp;{% endif %}{% if selected_machine %}machine={{ selected_machine|urlencode }}&amp;{% endif %}period={{ period }}" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"><i class="fa-solid fa-rotate-right mr-1"></i> Refresh</a>
+        </div>
+    </section>
+
+    <form id="production-dashboard-filters" method="get" class="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div class="flex flex-col gap-1">
+            <label for="production-line-filter" class="text-xs font-bold uppercase tracking-wide text-slate-500">Line</label>
+            <select id="production-line-filter" name="line" class="min-w-48 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800">
+                <option value="">All Lines</option>
+                {% for line in lines %}
+                    <option value="{% if line %}{{ line }}{% else %}__unassigned__{% endif %}" {% if line and selected_line == line or not line and selected_line == '__unassigned__' %}selected{% endif %}>{{ line|default:'Unassigned' }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="flex flex-col gap-1">
+            <label for="production-machine-filter" class="text-xs font-bold uppercase tracking-wide text-slate-500">CNC Machine</label>
+            <select id="production-machine-filter" name="machine" class="min-w-64 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800">
+                <option value="">All CNC Machines</option>
+                {% for machine in machine_options %}
+                    <option value="{{ machine.machine_code }}" {% if selected_machine == machine.machine_code %}selected{% endif %}>{{ machine.machine_code }} — {{ machine.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="flex flex-col gap-1">
+            <label for="production-period-filter" class="text-xs font-bold uppercase tracking-wide text-slate-500">Activity Period</label>
+            <select id="production-period-filter" name="period" class="min-w-40 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800">
+                <option value="24h" {% if period == '24h' %}selected{% endif %}>Last 24 hours</option>
+                <option value="7d" {% if period == '7d' %}selected{% endif %}>Last 7 days</option>
+            </select>
+        </div>
+        <button type="submit" class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">Apply Filters</button>
+        {% if selected_line or selected_machine or period != '24h' %}<a href="{% url 'production_dashboard' %}" class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50">Reset</a>{% endif %}
+        <span class="ml-auto text-xs text-slate-500">Updated {{ refreshed_at|date:'d M Y, H:i:s' }}</span>
+    </form>
+
+    <section id="production-status-cards" aria-label="Production performance summary">
+        <article class="production-kpi-card kpi-completed">
+            <span class="production-kpi-icon"><i class="fa-solid fa-gears"></i></span>
+            <div class="production-kpi-copy"><p>Completed Parts</p><strong>{{ total_completed_quantity }}</strong><small>Across selected CNC machines</small></div>
+            <div class="production-gauge" role="img" aria-label="{{ production_progress_percent }} percent of target completed">
+                <svg viewBox="0 0 180 105" aria-hidden="true"><path class="gauge-track" d="M 15 92 A 75 75 0 0 1 165 92"/><path class="gauge-value" d="M 15 92 A 75 75 0 0 1 165 92" style="stroke-dashoffset: {{ production_gauge_offset }}"/></svg>
+                <strong>{{ production_progress_percent }}%</strong><small>of target</small>
+            </div>
+        </article>
+        <article class="production-kpi-card kpi-target">
+            <span class="production-kpi-icon"><i class="fa-solid fa-bullseye"></i></span>
+            <div class="production-kpi-copy"><p>Target Progress</p><strong>{{ production_progress_percent }}%</strong><small>{{ total_completed_quantity }} of {{ total_target_quantity }} parts</small></div>
+            <div class="production-gauge" role="img" aria-label="{{ production_progress_percent }} percent of target completed">
+                <svg viewBox="0 0 180 105" aria-hidden="true"><path class="gauge-track" d="M 15 92 A 75 75 0 0 1 165 92"/><path class="gauge-value" d="M 15 92 A 75 75 0 0 1 165 92" style="stroke-dashoffset: {{ production_gauge_offset }}"/></svg>
+                <strong>{{ total_target_quantity }}</strong><small>target parts</small>
+            </div>
+        </article>
+        <article class="production-kpi-card kpi-remaining">
+            <span class="production-kpi-icon"><i class="fa-solid fa-hourglass-half"></i></span>
+            <div class="production-kpi-copy"><p>Remaining Parts</p><strong>{{ total_remaining_quantity }}</strong><small>To reach the configured target</small></div>
+            <div class="production-gauge" role="img" aria-label="{{ remaining_percent }} percent of target remains">
+                <svg viewBox="0 0 180 105" aria-hidden="true"><path class="gauge-track" d="M 15 92 A 75 75 0 0 1 165 92"/><path class="gauge-value" d="M 15 92 A 75 75 0 0 1 165 92" style="stroke-dashoffset: {{ remaining_gauge_offset }}"/></svg>
+                <strong>{{ remaining_percent }}%</strong><small>of target left</small>
+            </div>
+        </article>
+        <article class="production-kpi-card kpi-coverage">
+            <span class="production-kpi-icon"><i class="fa-solid fa-tower-broadcast"></i></span>
+            <div class="production-kpi-copy"><p>Counter Coverage</p><strong>{{ machines_reporting_production }} / {{ machine_count }}</strong><small>Machines reporting a part counter</small></div>
+            <div class="production-gauge" role="img" aria-label="{{ reporting_percent }} percent of machines reporting a counter">
+                <svg viewBox="0 0 180 105" aria-hidden="true"><path class="gauge-track" d="M 15 92 A 75 75 0 0 1 165 92"/><path class="gauge-value" d="M 15 92 A 75 75 0 0 1 165 92" style="stroke-dashoffset: {{ reporting_gauge_offset }}"/></svg>
+                <strong>{{ reporting_percent }}%</strong><small>machines online</small>
+            </div>
+        </article>
+    </section>
+
+    <section id="production-signal-notice" class="flex gap-3 rounded-xl border border-indigo-200 bg-indigo-50 p-4">
+        <i class="fa-solid fa-circle-info mt-0.5 text-indigo-600"></i>
+        <div>
+            <h2 class="text-sm font-bold text-indigo-900">Production signal sources</h2>
+            <p class="mt-1 text-xs leading-5 text-indigo-800">Program numbers, program name, block, and sequence are read through FOCAS when supported by the controller. Part counter, target, active tool, cycle time, and machine timers require the correct macro numbers in CNC machine settings. Completed quantity mirrors the part counter; remaining quantity is calculated from target minus completed. Cycle start/end timestamps are recorded when polling detects the machine entering or leaving RUNNING, so they reflect poll detection time. Missing or unreadable signals appear as unavailable with a read warning.</p>
+        </div>
+    </section>
+
+    <div id="production-overview-panels" class="grid grid-cols-1 gap-4 xl:grid-cols-6">
+        <section id="production-state-chart-card" class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm xl:col-span-2">
+            <div class="mb-4 flex items-start justify-between gap-4">
+                <div>
+                    <h2 class="font-bold text-slate-900">Machine Activity</h2>
+                    <p class="mt-1 text-xs text-slate-500">Recorded state time · {{ period_label }}</p>
+                </div>
+                <span class="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600">Hours</span>
+            </div>
+            <div id="production-state-chart-wrap"><canvas id="production-state-chart" aria-label="Machine state time chart"></canvas></div>
+            <div class="mt-4 grid grid-cols-2 gap-2 text-xs">
+                <div class="rounded-lg bg-emerald-50 px-3 py-2"><span class="text-emerald-700">Running</span><strong class="float-right text-emerald-900">{{ state_seconds.RUNNING|floatformat:0 }} sec</strong></div>
+                <div class="rounded-lg bg-amber-50 px-3 py-2"><span class="text-amber-700">Idle</span><strong class="float-right text-amber-900">{{ state_seconds.IDLE|floatformat:0 }} sec</strong></div>
+                <div class="rounded-lg bg-red-50 px-3 py-2"><span class="text-red-700">Down / Maintenance</span><strong class="float-right text-red-900">{{ state_seconds.DOWN|floatformat:0 }} sec</strong></div>
+                <div class="rounded-lg bg-slate-100 px-3 py-2"><span class="text-slate-600">Offline</span><strong class="float-right text-slate-800">{{ state_seconds.OFFLINE|floatformat:0 }} sec</strong></div>
+            </div>
+        </section>
+
+        <section id="production-breakdown-card" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm xl:col-span-2">
+            <div class="flex items-center justify-between border-b border-slate-100 p-5">
+                <div>
+                    <h2 class="font-bold text-slate-900">Active Production Stops</h2>
+                    <p class="mt-1 text-xs text-slate-500">Breakdowns affecting the selected machines</p>
+                </div>
+                <a href="{% url 'ticket_list' %}" class="text-xs font-semibold text-blue-600 hover:text-blue-800">View breakdowns <i class="fa-solid fa-arrow-right ml-1"></i></a>
+            </div>
+            <div class="divide-y divide-slate-100">
+                {% for ticket in active_breakdowns %}
+                    <a href="{% url 'ticket_detail' ticket.id %}" class="flex flex-wrap items-center justify-between gap-3 px-5 py-3 hover:bg-slate-50">
+                        <div><div class="text-sm font-bold text-slate-800">{{ ticket.machine.machine_code }} · {{ ticket.machine.name }}</div><div class="mt-0.5 text-xs text-slate-500">{{ ticket.focas_alarm_code|default:ticket.get_trigger_source_display }} · {{ ticket.alarm_time|timesince }} ago</div></div>
+                        <span class="rounded-full bg-red-100 px-2.5 py-1 text-[10px] font-bold uppercase text-red-700">{{ ticket.get_status_display }}</span>
+                    </a>
+                {% empty %}
+                    <div class="px-5 py-10 text-center"><i class="fa-solid fa-circle-check text-2xl text-emerald-500"></i><p class="mt-2 text-sm font-semibold text-slate-700">No active production stops</p><p class="mt-1 text-xs text-slate-500">No open breakdowns match the selected filters.</p></div>
+                {% endfor %}
+            </div>
+        </section>
+
+        <section id="production-summary-card" aria-labelledby="production-summary-title" class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm xl:col-span-2">
+            <div class="flex items-start justify-between gap-3">
+                <div>
+                    <h2 id="production-summary-title" class="font-bold text-slate-900">Production Summary</h2>
+                    <p class="mt-1 text-xs text-slate-500">Overall output versus configured target</p>
+                </div>
+                <span id="production-summary-icon"><i class="fa-solid fa-chart-pie"></i></span>
+            </div>
+            <div id="production-summary-progress-labels">
+                <span>Target achievement</span>
+                <strong>{{ production_progress_percent }}%</strong>
+            </div>
+            <div id="production-summary-progress" role="progressbar" aria-label="Production target achievement" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ production_progress_percent }}">
+                <span style="width: {{ production_progress_percent }}%"></span>
+            </div>
+            <div id="production-summary-metrics">
+                <div><span>Completed</span><strong>{{ total_completed_quantity }}</strong></div>
+                <div><span>Target</span><strong>{{ total_target_quantity }}</strong></div>
+                <div><span>Remaining</span><strong>{{ total_remaining_quantity }}</strong></div>
+            </div>
+            <div id="production-summary-footer">
+                <span><i class="fa-solid fa-tower-broadcast"></i> Counters reporting</span>
+                <strong>{{ machines_reporting_production }} of {{ machine_count }} machines</strong>
+            </div>
+            {% if not total_target_quantity %}<p id="production-summary-empty">No production target has been reported for the selected machines yet.</p>{% endif %}
+        </section>
+    </div>
+
+    <section id="production-pattern-card" class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="mb-3 flex flex-wrap items-start justify-between gap-3">
+            <div>
+                <h2 class="font-bold text-slate-900">Machine State Patterns</h2>
+                <p class="mt-1 text-xs text-slate-500">Hourly share of recorded Running, Idle, Down, and Offline time · {{ period_label }}</p>
+            </div>
+            <span class="rounded-full bg-blue-50 px-3 py-1 text-[10px] font-bold text-blue-700"><i class="fa-solid fa-chart-line mr-1"></i> State history</span>
+        </div>
+        <div id="production-pattern-chart-wrap"><canvas id="production-pattern-chart" aria-label="Hourly machine state pattern line chart"></canvas></div>
+    </section>
+
+    <section id="production-machine-table-card" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-5">
+            <div>
+            <h2 class="font-bold text-slate-900">Production Signal Board</h2>
+                <p class="mt-1 text-xs text-slate-500">Current program, job progress, cycle timing, machine timers, and tool signal</p>
+            </div>
+            <span class="text-xs text-slate-500"><i class="fa-solid fa-clock mr-1"></i> Last refresh: {{ refreshed_at|date:'H:i:s' }}</span>
+        </div>
+        <div class="overflow-x-auto">
+            <table id="production-machine-table" class="min-w-full divide-y divide-slate-200 text-xs">
+                <thead class="bg-slate-50 text-left text-[11px] uppercase tracking-wide text-slate-500">
+                    <tr>
+                        <th class="px-4 py-3">Machine</th><th class="px-4 py-3">Status</th><th class="px-4 py-3">Program &amp; Block</th><th class="px-4 py-3 text-right">Part Counter</th><th class="px-4 py-3 text-right">Completed</th><th class="px-4 py-3 text-right">Required / Remaining</th><th class="px-4 py-3">Cycle Start / End</th><th class="px-4 py-3 text-right">Cycle Time</th><th class="px-4 py-3">Machine Timers</th><th class="px-4 py-3">Active Tool</th><th class="px-4 py-3">Updated</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for machine in machines %}
+                    {% with data=machine.production_data %}
+                    <tr class="hover:bg-slate-50">
+                        <td class="px-4 py-3"><div class="text-xs text-slate-500">{{ machine.line_name|default:'Unassigned' }}</div><a href="{% url 'machine_detail' machine.machine_code %}" class="font-bold text-slate-900 hover:text-blue-700">{{ machine.machine_code }} · {{ machine.name }}</a></td>
+                        <td class="px-4 py-3"><span class="production-status-pill {% if machine.current_status == 'RUNNING' %}status-running{% elif machine.current_status == 'IDLE' %}status-idle{% elif machine.current_status == 'ALARM' or machine.current_status == 'EMERGENCY_STOP' %}status-down{% elif machine.current_status == 'UNDER_MAINTENANCE' %}status-maintenance{% else %}status-offline{% endif %}">{{ machine.get_current_status_display }}</span></td>
+                        <td class="px-4 py-3"><strong class="block text-slate-800">Current: {{ data.current_program_number|default:'Unavailable' }}</strong><span class="block text-slate-500">Main: {{ data.main_program_number|default:'Unavailable' }}</span><span class="mt-1 block max-w-48 truncate text-slate-600" title="{{ data.current_program_name }}">Name: {{ data.current_program_name|default:'Unavailable' }}</span><span class="block text-slate-500">Block: {{ data.current_program_block|default:'Unavailable' }}</span><span class="block text-slate-500">Sequence: {% if data.sequence_number == 0 or data.sequence_number %}{{ data.sequence_number }}{% else %}Unavailable{% endif %}</span></td>
+                        <td class="px-4 py-3 text-right font-semibold text-slate-800">{% if data.part_counter == 0 or data.part_counter %}{{ data.part_counter }}{% else %}—{% endif %}</td>
+                        <td class="px-4 py-3 text-right font-semibold text-emerald-700">{% if data.completed_quantity == 0 or data.completed_quantity %}{{ data.completed_quantity }}{% else %}—{% endif %}</td>
+                        <td class="px-4 py-3 text-right"><strong class="block text-slate-800">{% if data.required_part_quantity == 0 or data.required_part_quantity %}{{ data.required_part_quantity }}{% else %}—{% endif %}</strong><span class="text-slate-500">Left {% if data.remaining_quantity == 0 or data.remaining_quantity %}{{ data.remaining_quantity }}{% else %}—{% endif %}</span></td>
+                        <td class="whitespace-nowrap px-4 py-3"><span class="block text-slate-700">Start: {{ data.cycle_start_time|date:'d M Y H:i:s'|default:'Unavailable' }}</span><span class="text-slate-500">End: {{ data.cycle_end_time|date:'d M Y H:i:s'|default:'In progress / unavailable' }}</span></td>
+                        <td class="whitespace-nowrap px-4 py-3 text-right font-semibold text-blue-700">{{ data.cycle_time_seconds|format_duration }}</td>
+                        <td class="whitespace-nowrap px-4 py-3"><span class="block">Total Machining: {{ data.total_machining_time_seconds|format_duration }}</span><span class="block text-slate-500">Automatic Operation: {{ data.automatic_operation_time_seconds|format_duration }}</span><span class="block text-slate-500">Power ON: {{ data.power_on_time_seconds|format_duration }}</span><span class="block text-slate-500">Cutting: {{ data.cutting_time_seconds|format_duration }}</span></td>
+                        <td class="px-4 py-3 font-bold text-indigo-700">{{ data.active_tool_number|default:'—' }}</td>
+                        <td class="whitespace-nowrap px-4 py-3 text-slate-500">{% if data.last_updated_at %}{{ data.last_updated_at|date:'d M, H:i:s' }}{% else %}{{ machine.last_polled_at|date:'d M, H:i:s'|default:'Never' }}{% endif %}{% if data.last_error %}<span class="mt-1 block max-w-40 text-[10px] text-red-600" title="{{ data.last_error }}">Read warning</span>{% endif %}</td>
+                    </tr>
+                    {% endwith %}
+                    {% empty %}
+                    <tr><td colspan="11" class="px-4 py-10 text-center text-sm text-slate-500">No active CNC machines match these filters.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+{{ state_trend_labels_json|json_script:'production-state-trend-labels' }}
+{{ state_trend_series_json|json_script:'production-state-trend-series' }}
+{{ state_labels_json|json_script:'production-state-labels' }}
+{{ state_values_json|json_script:'production-state-values' }}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    const activityLabels = JSON.parse(document.getElementById('production-state-labels').textContent);
+    const activityValues = JSON.parse(document.getElementById('production-state-values').textContent);
+    const activityCanvas = document.getElementById('production-state-chart');
+    if (activityCanvas && window.Chart) {
+        new Chart(activityCanvas, {
+            type: 'doughnut',
+            data: {
+                labels: activityLabels,
+                datasets: [{
+                    data: activityValues,
+                    backgroundColor: ['#10b981', '#f59e0b', '#ef4444', '#94a3b8'],
+                    borderColor: '#ffffff',
+                    borderWidth: 3,
+                    hoverOffset: 5
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: '68%',
+                plugins: {
+                    legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8, padding: 18 } },
+                    tooltip: { callbacks: { label: (context) => ` ${context.label}: ${context.parsed} hours` } }
+                }
+            }
+        });
+    }
+
+    const trendLabels = JSON.parse(document.getElementById('production-state-trend-labels').textContent);
+    const trendSeries = JSON.parse(document.getElementById('production-state-trend-series').textContent);
+    const trendCanvas = document.getElementById('production-pattern-chart');
+    if (trendCanvas && window.Chart) {
+        new Chart(trendCanvas, {
+            type: 'line',
+            data: {
+                labels: trendLabels,
+                datasets: trendSeries.map((series) => ({
+                    ...series,
+                    fill: false,
+                    borderWidth: 2,
+                    tension: 0.32,
+                    pointRadius: 2,
+                    pointHoverRadius: 4,
+                    pointBackgroundColor: series.borderColor,
+                    spanGaps: false
+                }))
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'top', align: 'start', labels: { usePointStyle: true, boxWidth: 7, padding: 12, font: { size: 10 } } },
+                    tooltip: { callbacks: { label: (context) => ` ${context.dataset.label}: ${context.parsed.y}%` } }
+                },
+                interaction: { mode: 'index', intersect: false },
+                scales: {
+                    x: { grid: { color: 'rgba(184, 199, 219, .35)' }, ticks: { maxTicksLimit: 8, maxRotation: 0, color: '#71829a', font: { size: 9 } } },
+                    y: { min: 0, max: 100, grid: { color: 'rgba(184, 199, 219, .4)' }, ticks: { stepSize: 20, callback: (value) => `${value}%`, color: '#71829a', font: { size: 9 } } }
+                }
+            }
+        });
+    }
+</script>
+{% endblock %}
