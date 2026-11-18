@@ -91,9 +91,11 @@
                         <i class="fa-solid fa-chart-line w-6 text-center text-base mr-2"></i> Dashboard
                     </a>
 
+                    {% if ENABLE_PRODUCTION_DASHBOARD %}
                     <a href="{% url 'production_dashboard' %}" class="flex items-center px-3 py-2.5 text-sm font-semibold rounded-lg transition-colors {% if request.resolver_match.url_name == 'production_dashboard' %}bg-blue-600 text-white shadow-sm{% else %}text-slate-300 hover:bg-slate-800 hover:text-white{% endif %}">
                         <i class="fa-solid fa-industry w-6 text-center text-base mr-2"></i> Production Dashboard
                     </a>
+                    {% endif %}
 
                     <a href="{% url 'machine_list' %}" class="flex items-center px-3 py-2.5 text-sm font-semibold rounded-lg transition-colors {% if request.resolver_match.url_name == 'machine_list' or request.resolver_match.url_name == 'machine_detail' %}bg-blue-600 text-white shadow-sm{% else %}text-slate-300 hover:bg-slate-800 hover:text-white{% endif %}">
                         <i class="fa-solid fa-industry w-6 text-center text-base mr-2"></i> CNC Machines
@@ -120,7 +122,7 @@
                         </a>
                     {% endif %}
 
-                    {% if request.user.username == 'Developer' %}
+                    {% if ENABLE_FANUC_FOCAS and request.user.username == 'Developer' %}
                     <a href="{% url 'simulator' %}" class="flex items-center px-3 py-2.5 text-sm font-semibold rounded-lg transition-colors text-purple-300 hover:bg-slate-800 hover:text-purple-200">
                         <i class="fa-solid fa-gamepad w-6 text-center text-base mr-2"></i> CNC Simulator
                     </a>
@@ -153,6 +155,7 @@
 
         </nav>
 
+        {% if ENABLE_FANUC_FOCAS %}
         <!-- Sidebar Footer Status -->
         <div class="p-4 border-t border-slate-800 bg-slate-950/50">
             <div class="flex items-center space-x-2">
@@ -161,6 +164,7 @@
             </div>
             <p class="text-[10px] text-slate-500 mt-1">Ethernet Ingestion Active</p>
         </div>
+        {% endif %}
     </aside>
 
     <!-- MAIN CONTENT CONTAINER -->
@@ -216,8 +220,10 @@
                 </div>
                 <div class="flex space-x-4">
                     <span>Database: MySQL 8.0</span>
+                    {% if ENABLE_FANUC_FOCAS %}
                     <span>•</span>
                     <span>FOCAS DLL: Fwlib64.dll</span>
+                    {% endif %}
                 </div>
             </div>
         </footer>

@@ -49,6 +49,7 @@
                         <p class="text-xs text-slate-500">{{ m.model_number }} • {{ m.controller_type }}</p>
                     </div>
 
+                    {% if ENABLE_FANUC_FOCAS %}
                     <!-- Status Badge -->
                     <span class="px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider
                         {% if m.current_status == 'RUNNING' %}bg-emerald-100 text-emerald-800
@@ -58,6 +59,7 @@
                         {% else %}bg-slate-100 text-slate-700{% endif %}">
                         {{ m.get_current_status_display }}
                     </span>
+                    {% endif %}
                 </div>
 
                 <div class="text-xs text-slate-600 space-y-1.5 pt-3 border-t border-slate-100">
@@ -73,14 +75,17 @@
                         <span class="text-slate-400">Location:</span>
                         <span>{{ m.location }}</span>
                     </div>
+                    {% if ENABLE_FANUC_FOCAS %}
                     <div class="flex justify-between">
                         <span class="text-slate-400">Status Changed:</span>
                         <span>{{ m.last_status_change|timesince }} ago</span>
                     </div>
+                    {% endif %}
                 </div>
             </div>
 
             <div class="bg-slate-50 p-4 px-5 border-t border-slate-100 space-y-3">
+                {% if ENABLE_QR_SCANNER %}
                 <div class="flex items-center justify-between gap-3">
                     <div class="flex items-center gap-2 min-w-0">
                     {% if m.qr_code_image %}
@@ -91,8 +96,13 @@
                         </a>
                     </div>
                 </div>
+                {% endif %}
 
-                <div class="grid grid-cols-3 gap-2">
+                <div class="space-y-2">
+                    <a href="{% url 'record_breakdown' %}?machine_code={{ m.machine_code }}" class="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-blue-600 bg-blue-600 px-3 py-2 text-xs font-bold text-white hover:bg-blue-700 shadow-xs">
+                        <i class="fa-solid fa-wrench"></i> Record Breakdown
+                    </a>
+                    <div class="grid grid-cols-3 gap-2">
                     <a href="{% url 'machine_detail' m.machine_code %}" class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs font-semibold text-slate-700 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700">
                         <i class="fa-solid fa-circle-info"></i> Details
                     </a>
@@ -102,6 +112,7 @@
                     <a href="{% url 'machine_delete' m.machine_code %}" class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-2 py-2 text-xs font-semibold text-red-700 hover:bg-red-100">
                         <i class="fa-solid fa-trash"></i> Delete
                     </a>
+                    </div>
                 </div>
             </div>
         </div>

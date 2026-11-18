@@ -15,12 +15,14 @@ urlpatterns = [
     path('machines/<str:machine_code>/qr-print/', views.qr_print_view, name='qr_print'),
     path('machines/<str:machine_code>/fetch-live-status/', views.fetch_live_status_action, name='fetch_live_status'),
 
-    # 3. Technician Mobile QR Scanner & Workflow (Section 3)
+    # 3. Breakdown & Maintenance Logging Workflow
+    path('breakdown/record/', views.record_breakdown_action, name='record_breakdown'),
     path('scanner/', views.scanner_view, name='scanner'),
     path('scan/<str:machine_code>/', views.scan_machine_action, name='scan_machine'),
     path('tickets/', views.ticket_list_view, name='ticket_list'),
     path('reports/breakdowns/', views.breakdown_report_view, name='breakdown_report'),
     path('tickets/<int:ticket_id>/', views.ticket_detail_view, name='ticket_detail'),
+
     # 4. Industrial Additions: Andon Board & Interactive Simulator
     path('andon/', views.andon_board_view, name='andon_board'),
     path('preventive-maintenance/', views.preventive_maintenance_view, name='preventive_maintenance'),

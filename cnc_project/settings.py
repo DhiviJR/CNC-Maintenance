@@ -25,7 +25,7 @@ SECRET_KEY = 'django-insecure-l=#sk-t(b#-kvw*q@fs9fv++fwut%^cbxn4!rcz^p2$9*=sbl7
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = ['*']
+ALLOWED_HOSTS = ['*','10.213.201.18']#'192.168.1.101',
 
 
 # Application definition
@@ -63,6 +63,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'maintenance.context_processors.feature_flags',
             ],
         },
     },
@@ -134,3 +135,10 @@ MEDIA_ROOT = BASE_DIR / 'media'
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# ==============================================================================
+# Feature Flags (Module Customization)
+# ==============================================================================
+ENABLE_QR_SCANNER = False
+ENABLE_FANUC_FOCAS = False
+ENABLE_PRODUCTION_DASHBOARD = False

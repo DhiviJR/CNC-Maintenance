@@ -1,3 +1,4 @@
+from django.conf import settings
 import json
 import calendar
 import csv
@@ -164,12 +165,14 @@ def logout_page(request):
 
 def dashboard_view(request):
     """
-    Renders the central executive analytics dashboard answering all requirements:
-    4.a Running vs Idle CNCs
-    4.b Maintenance Speed (MTTA & MTTR)
-    4.c Breakdown Frequency & MTBF
-    4.d 4M Failure Root-Cause Pareto & Cross-Machine comparison
-    4.e Maintenance Cost per machine, per month, per year
+    Renders the simplified maintenance & breakdown analytics dashboard:
+    - Breakdown Incident Overview (Total, In-Progress, Resolved)
+    - Repair Speeds (Average MTTR) & Total Downtime Logged
+    - Total Maintenance & Spare Parts Expenditure
+    - 4M Failure Root-Cause Pareto Analysis (Man, Machine, Material, Method)
+    - Breakdown Frequency & Recurrence by CNC Machine
+    - Maintenance Cost Expenditure per CNC Machine
+    - Machine Breakdown Summary Audit Log
     """
     all_machines = CNCMachine.objects.filter(is_active=True).order_by('line_name', 'machine_code')
     lines = all_machines.values_list('line_name', flat=True).distinct().order_by('line_name')
@@ -192,15 +195,6 @@ def dashboard_view(request):
 
     total_machines = machines_kpi.count()
 
-    # 4.a Fleet Status
-    running_count = machines_kpi.filter(current_status='RUNNING').count()
-    idle_count = machines_kpi.filter(current_status='IDLE').count()
-    alarm_count = machines_kpi.filter(current_status__in=['ALARM', 'EMERGENCY_STOP']).count()
-    maintenance_count = machines_kpi.filter(current_status='UNDER_MAINTENANCE').count()
-    offline_count = machines_kpi.filter(current_status='OFFLINE').count()
-
-    utilization_pct = round((running_count / total_machines * 100), 1) if total_machines > 0 else 0
-
     # Date range filter (default: last 30 days)
     since_date = timezone.now() - timedelta(days=days)
 
@@ -216,56 +210,21 @@ def dashboard_view(request):
     if selected_shift:
         tickets = tickets.filter(shift=selected_shift)
 
-    # 4.b Maintenance Speed (MTTA and MTTR)
-    mtta_data = tickets.filter(response_time_seconds__isnull=False).aggregate(
-        avg_resp=Avg('response_time_seconds'),
-        min_resp=Min('response_time_seconds'),
-        max_resp=Max('response_time_seconds')
-    )
-    avg_mtta_sec = int(mtta_data['avg_resp'] or 0)
-    avg_mtta_min = round(avg_mtta_sec / 60, 1)
+    total_tickets = tickets.count()
+    active_breakdowns_count = tickets.filter(status__in=['OPEN_ALARM', 'ACKNOWLEDGED', 'UNDER_REPAIR']).count()
+    resolved_tickets_count = tickets.filter(status__in=['RESOLVED', 'CLOSED_RUNNING']).count()
 
+    # Downtime & MTTR
     mttr_data = tickets.filter(total_downtime_seconds__isnull=False).aggregate(
         avg_downtime=Avg('total_downtime_seconds'),
-        min_downtime=Min('total_downtime_seconds'),
-        max_downtime=Max('total_downtime_seconds')
+        total_downtime=Sum('total_downtime_seconds'),
     )
     avg_mttr_sec = int(mttr_data['avg_downtime'] or 0)
     avg_mttr_min = round(avg_mttr_sec / 60, 1)
+    total_downtime_seconds = int(mttr_data['total_downtime'] or 0)
+    total_downtime_hrs = round(total_downtime_seconds / 3600, 1)
 
-    # 4.c Breakdown Frequency & Reliability (MTBF)
-    breakdown_by_machine = (
-        tickets.values('machine__machine_code', 'machine__name')
-        .annotate(fail_count=Count('id'), total_downtime=Sum('total_downtime_seconds'))
-        .order_by('-fail_count')
-    )
-
-    # Calculate MTBF for each machine: (Operating Hours) / (Failures)
-    total_period_hours = days * 24
-    machine_reliability = []
-    for item in breakdown_by_machine:
-        cnt = item['fail_count']
-        downtime_hrs = (item['total_downtime'] or 0) / 3600
-        operating_hrs = max(0, total_period_hours - downtime_hrs)
-        mtbf_hrs = round(operating_hrs / cnt, 1) if cnt > 0 else total_period_hours
-        availability_pct = round((operating_hrs / total_period_hours) * 100, 1) if total_period_hours > 0 else 100
-        machine_reliability.append({
-            'code': item['machine__machine_code'],
-            'name': item['machine__name'],
-            'count': cnt,
-            'mtbf': mtbf_hrs,
-            'availability': availability_pct,
-            'downtime_hrs': round(downtime_hrs, 1)
-        })
-
-    # 4.d 4M Root-Cause Analysis (Pareto)
-    cause_data = (
-        tickets.filter(failure_sub_category__isnull=False)
-        .values('failure_sub_category__category__name', 'failure_sub_category__name')
-        .annotate(count=Count('id'))
-        .order_by('-count')
-    )
-
+    # 4M Root-Cause Analysis
     category_summary = (
         tickets.filter(failure_sub_category__isnull=False)
         .values('failure_sub_category__category__code', 'failure_sub_category__category__name')
@@ -273,51 +232,70 @@ def dashboard_view(request):
         .order_by('-count')
     )
 
-    # 4.e Maintenance Cost Tracking
+    # Maintenance Cost Tracking
     cost_data = tickets.aggregate(
-        total_cost=Sum('total_spares_cost'),
-        avg_cost=Avg('total_spares_cost')
+        total_cost=Sum('total_spares_cost')
     )
     total_maintenance_cost = cost_data['total_cost'] or Decimal('0.00')
 
-    cost_by_machine = (
-        tickets.values('machine__machine_code')
-        .annotate(cost=Sum('total_spares_cost'))
-        .order_by('-cost')
+    # Breakdown by Machine
+    breakdown_by_machine = (
+        tickets.values('machine__machine_code', 'machine__name', 'machine__line_name')
+        .annotate(
+            fail_count=Count('id'),
+            total_downtime=Sum('total_downtime_seconds'),
+            total_cost=Sum('total_spares_cost')
+        )
+        .order_by('-fail_count')
     )
 
-    # Active Alarms right now
-    active_alarms = BreakdownTicket.objects.filter(status__in=['OPEN_ALARM', 'ACKNOWLEDGED', 'UNDER_REPAIR']).order_by('-alarm_time')
-    if selected_line == '__unassigned__':
-        active_alarms = active_alarms.filter(machine__line_name='')
-    elif selected_line:
-        active_alarms = active_alarms.filter(machine__line_name=selected_line)
-    if selected_machine:
-        active_alarms = active_alarms.filter(machine__machine_code=selected_machine)
+    machine_summary = []
+    for item in breakdown_by_machine:
+        downtime_sec = item['total_downtime'] or 0
+        downtime_hrs = round(downtime_sec / 3600, 1)
+        machine_summary.append({
+            'code': item['machine__machine_code'],
+            'name': item['machine__name'],
+            'line': item['machine__line_name'] or 'Unassigned',
+            'count': item['fail_count'],
+            'downtime_hrs': downtime_hrs,
+            'downtime_min': round(downtime_sec / 60, 1),
+            'cost': item['total_cost'] or Decimal('0.00')
+        })
+
+    # Cost by Machine (Top 10)
+    cost_by_machine = (
+        tickets.filter(total_spares_cost__gt=0)
+        .values('machine__machine_code')
+        .annotate(cost=Sum('total_spares_cost'))
+        .order_by('-cost')[:10]
+    )
+
+    # Currently active / open breakdowns
+    active_alarms = tickets.filter(status__in=['OPEN_ALARM', 'ACKNOWLEDGED', 'UNDER_REPAIR']).select_related('machine', 'technician').order_by('-alarm_time')
+
+    # Recent 6 breakdown incidents
+    recent_tickets = tickets.select_related('machine', 'technician', 'failure_sub_category__category').order_by('-alarm_time')[:6]
 
     context = {
         'total_machines': total_machines,
-        'running_count': running_count,
-        'idle_count': idle_count,
-        'alarm_count': alarm_count,
-        'maintenance_count': maintenance_count,
-        'offline_count': offline_count,
-        'utilization_pct': utilization_pct,
         'days': days,
         'lines': lines,
         'selected_line': selected_line,
         'selected_machine': selected_machine,
         'selected_shift': selected_shift,
         'machines': all_machines,
-        'total_tickets': tickets.count(),
-        'avg_mtta_min': avg_mtta_min,
+        'total_tickets': total_tickets,
+        'active_breakdowns_count': active_breakdowns_count,
+        'resolved_tickets_count': resolved_tickets_count,
         'avg_mttr_min': avg_mttr_min,
-        'machine_reliability': machine_reliability,
-        'category_summary': list(category_summary),
-        'cause_data': list(cause_data[:8]),
+        'total_downtime_hrs': total_downtime_hrs,
         'total_maintenance_cost': total_maintenance_cost,
+        'category_summary': list(category_summary),
         'cost_by_machine': list(cost_by_machine),
+        'machine_summary': machine_summary,
         'active_alarms': active_alarms,
+        'recent_tickets': recent_tickets,
     }
     return render(request, 'maintenance/dashboard.html', context)
 
@@ -372,6 +350,9 @@ def api_dashboard_data(request):
 ##############################################################################
 def production_dashboard_view(request):
     """Shows production monitoring data that the current FOCAS collector records."""
+    if not getattr(settings, 'ENABLE_PRODUCTION_DASHBOARD', False):
+        return redirect('dashboard')
+
     all_machines = CNCMachine.objects.filter(is_active=True).order_by('line_name', 'machine_code')
     lines = all_machines.values_list('line_name', flat=True).distinct().order_by('line_name')
     selected_line = request.GET.get('line', '')
@@ -593,6 +574,64 @@ def qr_print_view(request, machine_code):
 # 3. TECHNICIAN MOBILE QR SCANNER & ATTENDANCE LOGGING (Steps 3.a & 3.b)
 # ==============================================================================
 
+
+def record_breakdown_action(request):
+    """
+    Directly initiates a breakdown record for a CNC machine.
+    Records the logged-in maintenance user and current timestamp,
+    then redirects directly to the breakdown details editor (ticket_detail)
+    so the maintenance team can log 4M cause, symptom notes, spares, and resolution.
+    """
+    machine_code = (request.POST.get('machine_code') or request.GET.get('machine_code') or '').strip()
+
+    if not machine_code:
+        messages.error(request, "Please select a machine to record breakdown details.")
+        return redirect('ticket_list')
+
+    machine = CNCMachine.objects.filter(machine_code=machine_code).first() or CNCMachine.objects.filter(machine_code__iexact=machine_code).first()
+    if not machine:
+        messages.error(request, f"Machine '{machine_code}' was not found. Please select an active machine.")
+        return redirect('ticket_list')
+    now = timezone.now()
+
+    # Determine shift based on current hour
+    hour = now.hour
+    if 6 <= hour < 14:
+        shift = 'Shift A'
+    elif 14 <= hour < 22:
+        shift = 'Shift B'
+    else:
+        shift = 'Shift C'
+
+    tech = request.user if request.user.is_authenticated else (User.objects.filter(is_staff=True).first() or User.objects.first())
+
+    # Check if there is an in-progress ticket that needs completion
+    active_ticket = BreakdownTicket.objects.filter(
+        machine=machine,
+        status__in=['OPEN_ALARM', 'ACKNOWLEDGED', 'UNDER_REPAIR']
+    ).order_by('-alarm_time').first()
+
+    if active_ticket and not request.GET.get('new'):
+        if request.user.is_authenticated and not active_ticket.technician:
+            active_ticket.technician = tech
+            active_ticket.save(update_fields=['technician'])
+        messages.info(request, f"Resuming active breakdown record {active_ticket.ticket_number} for {machine.machine_code}.")
+        return redirect('ticket_detail', ticket_id=active_ticket.id)
+
+    ticket = BreakdownTicket.objects.create(
+        machine=machine,
+        trigger_source='MANUAL',
+        status='UNDER_REPAIR',
+        shift=shift,
+        alarm_time=now,
+        scan_time=now,
+        technician=tech,
+    )
+
+    messages.success(request, f"Breakdown record created for {machine.machine_code}. Enter details below.")
+    return redirect('ticket_detail', ticket_id=ticket.id)
+
+
 def scanner_view(request):
     """
     Mobile & device camera QR scanner page.
@@ -717,6 +756,10 @@ def ticket_detail_view(request, ticket_id):
                 ticket.failure_sub_category = get_object_or_404(FailureSubCategory, id=sub_cat_id)
             ticket.symptom_notes = symptom_notes
             ticket.diagnosed_time = timezone.now()
+            if request.user.is_authenticated:
+                ticket.technician = request.user
+            if not ticket.scan_time:
+                ticket.scan_time = ticket.diagnosed_time
             ticket.status = 'UNDER_REPAIR'
             ticket.save()
             messages.success(request, "4M Failure Diagnosis recorded successfully!")
@@ -763,31 +806,37 @@ def ticket_detail_view(request, ticket_id):
             now = timezone.now()
             machine = ticket.machine
 
-            # SAFETY CHECK: Poll live machine status via FOCAS if client available
-            try:
-                success, result = TelemetryCollector.poll_focas_machine(machine)
-                if success:
-                    machine.refresh_from_db()
-            except Exception:
-                pass
+            # SAFETY CHECK: Poll live machine status via FOCAS only if FOCAS is enabled
+            if getattr(settings, 'ENABLE_FANUC_FOCAS', False):
+                try:
+                    success, result = TelemetryCollector.poll_focas_machine(machine)
+                    if success:
+                        machine.refresh_from_db()
+                except Exception:
+                    pass
 
-            # Block completion if machine is STILL in ALARM or EMERGENCY_STOP
-            if machine.current_status in ['ALARM', 'EMERGENCY_STOP']:
-                messages.error(
-                    request,
-                    f"⚠️ CANNOT COMPLETE REPAIR! Machine {machine.machine_code} is still reporting an active '{machine.get_current_status_display()}' state from the CNC controller. Please check the machine, clear the physical alarm on the control panel, and try again."
-                )
-                return redirect('ticket_detail', ticket_id=ticket.id)
+                # Block completion if machine is STILL in ALARM or EMERGENCY_STOP
+                if machine.current_status in ['ALARM', 'EMERGENCY_STOP']:
+                    messages.error(
+                        request,
+                        f"⚠️ CANNOT COMPLETE REPAIR! Machine {machine.machine_code} is still reporting an active '{machine.get_current_status_display()}' state from the CNC controller. Please check the machine, clear the physical alarm on the control panel, and try again."
+                    )
+                    return redirect('ticket_detail', ticket_id=ticket.id)
 
             ticket.resolution_notes = res_notes
             ticket.resolve_time = now
             ticket.status = 'RESOLVED'
+            if request.user.is_authenticated and not ticket.technician:
+                ticket.technician = request.user
+            if not ticket.scan_time:
+                ticket.scan_time = ticket.diagnosed_time or ticket.alarm_time or now
             ticket.recalculate_durations()
             ticket.save()
 
-            # Machine status updated to IDLE / Waiting for operator cycle start
-            machine.current_status = 'IDLE'
-            machine.save(update_fields=['current_status'])
+            # Machine status updated to IDLE if FANUC FOCAS is enabled
+            if getattr(settings, 'ENABLE_FANUC_FOCAS', False):
+                machine.current_status = 'IDLE'
+                machine.save(update_fields=['current_status'])
 
             messages.success(
                 request,
@@ -806,8 +855,9 @@ def ticket_detail_view(request, ticket_id):
             ticket.save()
 
             machine = ticket.machine
-            machine.current_status = 'RUNNING'
-            machine.save(update_fields=['current_status'])
+            if getattr(settings, 'ENABLE_FANUC_FOCAS', False):
+                machine.current_status = 'RUNNING'
+                machine.save(update_fields=['current_status'])
 
             messages.success(request, f"Machine {machine.machine_code} resumed production! Ticket closed.")
             return redirect('ticket_detail', ticket_id=ticket.id)

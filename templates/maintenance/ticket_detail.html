@@ -3,6 +3,22 @@
 {% block title %}Ticket {{ ticket.ticket_number }} | CNC Maintenance{% endblock %}
 
 {% block content %}
+
+<!-- ===== Loading Overlay ===== -->
+<div id="repair-loading-overlay" class="repair-overlay hidden">
+    <div class="repair-overlay-card">
+        <div class="repair-spinner">
+            <div class="repair-spinner-ring"></div>
+            <div class="repair-spinner-ring repair-spinner-ring--delay"></div>
+        </div>
+        <h3 class="repair-overlay-title">Completing Repair…</h3>
+        <p class="repair-overlay-sub">Processing ticket resolution &amp; updating machine status</p>
+        <div class="repair-overlay-dots">
+            <span></span><span></span><span></span>
+        </div>
+    </div>
+</div>
+
 <div class="max-w-4xl mx-auto space-y-6">
 
     <!-- Ticket Header & Quick Summary -->
@@ -27,12 +43,18 @@
                 </p>
             </div>
 
-            <!-- FOCAS Alarm Banner -->
+            <!-- Trigger & Technician Info -->
             <div class="bg-slate-50 p-3 rounded-lg border border-slate-200 text-right">
+                {% if ENABLE_FANUC_FOCAS and ticket.focas_alarm_code %}
                 <span class="block text-xs font-semibold text-slate-500 uppercase">Triggered Alarm</span>
-                <span class="text-sm font-bold text-red-600">{{ ticket.focas_alarm_code|default:ticket.get_trigger_source_display }}</span>
+                <span class="text-sm font-bold text-red-600">{{ ticket.focas_alarm_code }}</span>
                 {% if ticket.focas_alarm_msg %}
                 <span class="block text-xs text-slate-500 max-w-xs truncate">{{ ticket.focas_alarm_msg }}</span>
+                {% endif %}
+                {% else %}
+                <span class="block text-xs font-semibold text-slate-500 uppercase">Recorded By</span>
+                <span class="text-sm font-bold text-blue-600">{{ ticket.technician.get_full_name|default:ticket.technician.username|default:"Maintenance Team" }}</span>
+                <span class="block text-xs text-slate-500">{{ ticket.alarm_time|date:"d-M-Y H:i" }}</span>
                 {% endif %}
             </div>
         </div>
@@ -46,6 +68,7 @@
                 <span class="block text-[11px] text-slate-400">{{ ticket.alarm_time|date:"d M Y" }}</span>
             </div>
 
+            {% if ENABLE_QR_SCANNER %}
             <!-- 2. Scan Time (t_scan) -->
             <div class="p-3 rounded-lg {% if ticket.scan_time %}bg-emerald-50 border border-emerald-200{% else %}bg-slate-50 border border-slate-200{% endif %}">
                 <span class="block text-[11px] font-bold {% if ticket.scan_time %}text-emerald-700{% else %}text-slate-500{% endif %} uppercase">2. QR Scan (t_scan)</span>
@@ -57,6 +80,14 @@
                     <span class="block text-[11px] text-slate-400">Waiting for on-site arrival</span>
                 {% endif %}
             </div>
+            {% else %}
+            <!-- 2. Recorded Time -->
+            <div class="p-3 rounded-lg {% if ticket.diagnosed_time or ticket.scan_time %}bg-emerald-50 border border-emerald-200{% else %}bg-slate-50 border border-slate-200{% endif %}">
+                <span class="block text-[11px] font-bold text-emerald-700 uppercase">2. Recorded By</span>
+                <span class="font-bold text-sm text-emerald-900">{{ ticket.technician.username|default:"Maintenance" }}</span>
+                <span class="block text-[11px] text-emerald-600">{{ ticket.diagnosed_time|default:ticket.alarm_time|date:"H:i:s" }}</span>
+            </div>
+            {% endif %}
 
             <!-- 3. Resolve Time (t_resolve) -->
             <div class="p-3 rounded-lg {% if ticket.resolve_time %}bg-blue-50 border border-blue-200{% else %}bg-slate-50 border border-slate-200{% endif %}">
@@ -83,7 +114,7 @@
     </div>
 
     <!-- Step 3.a / 3.b Action: Physical Scan Verification if not yet scanned -->
-    {% if not ticket.scan_time %}
+    {% if ENABLE_QR_SCANNER and not ticket.scan_time %}
     <div class="bg-amber-50 border-2 border-amber-300 p-5 rounded-xl text-center">
         <h3 class="font-bold text-amber-900 text-lg">On-Site QR Verification Required</h3>
         <p class="text-sm text-amber-700 mt-1">Technician must scan the physical QR code on the machine panel to log attendance.</p>
@@ -261,9 +292,9 @@
             <i class="fa-solid fa-flag-checkered text-blue-600"></i> Resolution & Production Resumption
         </h2>
 
-        {% if ticket.status == 'ACKNOWLEDGED' or ticket.status == 'UNDER_REPAIR' %}
+        {% if ticket.status != 'RESOLVED' and ticket.status != 'CLOSED_RUNNING' %}
 
-        {% if ticket.machine.current_status == 'ALARM' or ticket.machine.current_status == 'EMERGENCY_STOP' %}
+        {% if ENABLE_FANUC_FOCAS and ticket.machine.current_status == 'ALARM' or ENABLE_FANUC_FOCAS and ticket.machine.current_status == 'EMERGENCY_STOP' %}
         <div class="bg-red-50 border border-red-300 p-4 rounded-xl my-3 flex items-center justify-between">
             <div class="flex items-center gap-2 text-red-800 text-xs font-semibold">
                 <i class="fa-solid fa-triangle-exclamation text-red-600 text-lg"></i>
@@ -276,14 +307,14 @@
         {% endif %}
 
         <!-- Complete Repair Form -->
-        <form method="post" class="space-y-4 mt-4" onsubmit="return validateMachineStatusBeforeRepair();">
+        <form id="complete-repair-form" method="post" class="space-y-4 mt-4" onsubmit="return handleCompleteRepairSubmit(event);">
             {% csrf_token %}
             <input type="hidden" name="action" value="complete_repair">
             <div>
                 <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Resolution & Corrective Actions Notes</label>
                 <textarea name="resolution_notes" rows="3" required class="w-full text-sm border border-slate-300 rounded-lg p-2.5 focus:ring-2 focus:ring-blue-500" placeholder="Detail the repairs performed, tests executed, lubrication added, etc."></textarea>
             </div>
-            <button type="submit" class="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm rounded-lg shadow-sm flex items-center gap-2">
+            <button id="complete-repair-btn" type="submit" class="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm rounded-lg shadow-sm flex items-center gap-2">
                 <i class="fa-solid fa-check"></i> Complete Repair
             </button>
         </form>
@@ -313,6 +344,107 @@
 {% endblock %}
 
 {% block extra_scripts %}
+<style>
+    /* ── Loading Overlay ── */
+    .repair-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(15, 23, 42, 0.55);
+        backdrop-filter: blur(6px);
+        -webkit-backdrop-filter: blur(6px);
+        animation: overlayFadeIn 0.25s ease forwards;
+    }
+    .repair-overlay.hidden {
+        display: none;
+    }
+    @keyframes overlayFadeIn {
+        from { opacity: 0; }
+        to   { opacity: 1; }
+    }
+    .repair-overlay-card {
+        background: #ffffff;
+        border-radius: 20px;
+        padding: 2.5rem 3rem;
+        box-shadow: 0 25px 60px rgba(0,0,0,0.25);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 1rem;
+        min-width: 280px;
+        animation: cardSlideUp 0.3s cubic-bezier(0.34,1.56,0.64,1) forwards;
+    }
+    @keyframes cardSlideUp {
+        from { transform: translateY(20px) scale(0.95); opacity: 0; }
+        to   { transform: translateY(0)    scale(1);    opacity: 1; }
+    }
+
+    /* Spinner */
+    .repair-spinner {
+        position: relative;
+        width: 60px;
+        height: 60px;
+    }
+    .repair-spinner-ring {
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        border: 4px solid transparent;
+        border-top-color: #2563eb;
+        animation: spinRing 0.9s linear infinite;
+    }
+    .repair-spinner-ring--delay {
+        border-top-color: #93c5fd;
+        width: 44px;
+        height: 44px;
+        top: 8px;
+        left: 8px;
+        animation-duration: 1.4s;
+        animation-direction: reverse;
+    }
+    @keyframes spinRing {
+        to { transform: rotate(360deg); }
+    }
+
+    /* Text */
+    .repair-overlay-title {
+        font-size: 1.1rem;
+        font-weight: 700;
+        color: #1e293b;
+        margin: 0;
+    }
+    .repair-overlay-sub {
+        font-size: 0.78rem;
+        color: #64748b;
+        text-align: center;
+        margin: 0;
+        max-width: 220px;
+        line-height: 1.4;
+    }
+
+    /* Animated dots */
+    .repair-overlay-dots {
+        display: flex;
+        gap: 6px;
+    }
+    .repair-overlay-dots span {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #2563eb;
+        animation: dotPulse 1.2s ease-in-out infinite;
+    }
+    .repair-overlay-dots span:nth-child(2) { animation-delay: 0.2s; }
+    .repair-overlay-dots span:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes dotPulse {
+        0%, 80%, 100% { opacity: 0.2; transform: scale(0.8); }
+        40%            { opacity: 1;   transform: scale(1.2); }
+    }
+</style>
+
 <script>
     // Dynamic sub-category filter based on selected 4M category
     const mainSelect = document.getElementById('main-category-select');
@@ -337,13 +469,29 @@
         });
     }
 
-    function validateMachineStatusBeforeRepair() {
+    function handleCompleteRepairSubmit(event) {
+        // 1. Machine-status guard (only if FANUC FOCAS live module is enabled)
+        {% if ENABLE_FANUC_FOCAS %}
         const status = "{{ ticket.machine.current_status|escapejs }}";
-        const code = "{{ ticket.machine.machine_code|escapejs }}";
+        const code   = "{{ ticket.machine.machine_code|escapejs }}";
         if (status === 'ALARM' || status === 'EMERGENCY_STOP') {
             alert(`⚠️ CANNOT COMPLETE REPAIR!\n\nCNC Machine '${code}' is STILL reporting '${status}' state from the controller.\n\nPlease check the physical machine, clear the alarm on the machine control panel, and re-check machine health before completing repair.`);
             return false;
         }
+        {% endif %}
+
+        // 2. Show loading overlay & freeze background
+        const overlay = document.getElementById('repair-loading-overlay');
+        overlay.classList.remove('hidden');
+
+        // 3. Disable submit button to prevent double submission
+        const btn = document.getElementById('complete-repair-btn');
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Processing…';
+        }
+
+        // Allow the form to submit normally
         return true;
     }
 </script>

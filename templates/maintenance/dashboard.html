@@ -1,227 +1,243 @@
 {% extends 'base.html' %}
 
-{% block title %}Dashboard | CNC Maintenance & Downtime Tracking{% endblock %}
+{% block title %}Maintenance Dashboard | CNC Downtime & Breakdown Tracking{% endblock %}
 
 {% block content %}
 <div class="space-y-6">
 
-    <!-- Centered Executive Dashboard heading -->
-    <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200 text-center">
+    <!-- Dashboard Header -->
+    <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
-            <h1 class="text-2xl font-bold text-slate-900 tracking-tight flex items-center justify-center gap-2">
-                <i class="fa-solid fa-chart-pie text-blue-600"></i> Executive Maintenance Dashboard
+            <h1 class="text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center text-lg">
+                    <i class="fa-solid fa-chart-pie"></i>
+                </div>
+                <span>Maintenance & Breakdown Analytics</span>
             </h1>
-            <p class="text-sm text-slate-500 mt-1">Real-time CNC telemetry, TPM metrics, 4M root-cause analysis & maintenance financials</p>
+            <p class="text-xs text-slate-500 mt-1">4M root-cause distribution, downtime tracking, and spare parts expenditure</p>
+        </div>
+
+        <div class="flex items-center gap-2">
+            <a href="{% url 'ticket_list' %}" class="inline-flex items-center px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold shadow-sm transition-colors">
+                <i class="fa-solid fa-wrench mr-1.5"></i> Record Breakdown
+            </a>
+            <a href="{% url 'export_excel' %}" class="inline-flex items-center px-3 py-2 border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 shadow-xs">
+                <i class="fa-solid fa-file-excel text-emerald-600 mr-1.5"></i> Export Excel
+            </a>
+            <a href="{% url 'export_pdf' %}" class="inline-flex items-center px-3 py-2 border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 shadow-xs">
+                <i class="fa-solid fa-file-pdf text-red-600 mr-1.5"></i> Export PDF
+            </a>
         </div>
     </div>
 
-    <!-- Dashboard filters in their own section -->
+    <!-- Filters Section -->
     <section class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
-        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">Filter Dashboard Data</h2>
-        <form method="get" class="flex flex-wrap items-center gap-2">
-            <select name="days" class="text-sm border border-slate-300 rounded-lg px-3 py-1.5 bg-slate-50 focus:ring-2 focus:ring-blue-500" onchange="this.form.submit()">
-                <option value="7" {% if days == 7 %}selected{% endif %}>Last 7 Days</option>
-                <option value="30" {% if days == 30 %}selected{% endif %}>Last 30 Days</option>
-                <option value="90" {% if days == 90 %}selected{% endif %}>Last 90 Days (Quarter)</option>
-                <option value="365" {% if days == 365 %}selected{% endif %}>Last 365 Days (Year)</option>
-            </select>
+        <form method="get" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3 items-end">
+            <div>
+                <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Time Period</label>
+                <select name="days" class="w-full text-xs border border-slate-300 rounded-lg p-2 bg-slate-50 focus:ring-2 focus:ring-blue-500" onchange="this.form.submit()">
+                    <option value="7" {% if days == 7 %}selected{% endif %}>Last 7 Days</option>
+                    <option value="30" {% if days == 30 %}selected{% endif %}>Last 30 Days</option>
+                    <option value="90" {% if days == 90 %}selected{% endif %}>Last 90 Days (Quarter)</option>
+                    <option value="365" {% if days == 365 %}selected{% endif %}>Last 365 Days (Year)</option>
+                </select>
+            </div>
 
-            <select name="line" class="text-sm border border-slate-300 rounded-lg px-3 py-1.5 bg-slate-50 focus:ring-2 focus:ring-blue-500" onchange="this.form.submit()">
-                <option value="">All Lines</option>
-                {% for line in lines %}
-                    <option value="{% if line %}{{ line }}{% else %}__unassigned__{% endif %}" {% if line and selected_line == line or not line and selected_line == '__unassigned__' %}selected{% endif %}>{{ line|default:'Unassigned' }}</option>
-                {% endfor %}
-            </select>
+            <div>
+                <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Production Line</label>
+                <select name="line" class="w-full text-xs border border-slate-300 rounded-lg p-2 bg-slate-50 focus:ring-2 focus:ring-blue-500" onchange="this.form.submit()">
+                    <option value="">All Lines</option>
+                    {% for line in lines %}
+                        <option value="{% if line %}{{ line }}{% else %}__unassigned__{% endif %}" {% if line and selected_line == line or not line and selected_line == '__unassigned__' %}selected{% endif %}>{{ line|default:'Unassigned' }}</option>
+                    {% endfor %}
+                </select>
+            </div>
 
-            <select name="machine" class="text-sm border border-slate-300 rounded-lg px-3 py-1.5 bg-slate-50 focus:ring-2 focus:ring-blue-500" onchange="this.form.submit()">
-                <option value="">All CNC Machines</option>
-                {% for m in machines %}
-                    <option value="{{ m.machine_code }}" {% if selected_machine == m.machine_code %}selected{% endif %}>{{ m.machine_code }} - {{ m.name }}</option>
-                {% endfor %}
-            </select>
+            <div>
+                <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">CNC Machine</label>
+                <select name="machine" class="w-full text-xs border border-slate-300 rounded-lg p-2 bg-slate-50 focus:ring-2 focus:ring-blue-500" onchange="this.form.submit()">
+                    <option value="">All CNC Machines</option>
+                    {% for m in machines %}
+                        <option value="{{ m.machine_code }}" {% if selected_machine == m.machine_code %}selected{% endif %}>{{ m.machine_code }} - {{ m.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
 
-            <select name="shift" class="text-sm border border-slate-300 rounded-lg px-3 py-1.5 bg-slate-50 focus:ring-2 focus:ring-blue-500" onchange="this.form.submit()">
-                <option value="">All Shifts</option>
-                <option value="Shift A" {% if selected_shift == 'Shift A' %}selected{% endif %}>Shift A (06:00 - 14:00)</option>
-                <option value="Shift B" {% if selected_shift == 'Shift B' %}selected{% endif %}>Shift B (14:00 - 22:00)</option>
-                <option value="Shift C" {% if selected_shift == 'Shift C' %}selected{% endif %}>Shift C (22:00 - 06:00)</option>
-            </select>
+            <div>
+                <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Shift</label>
+                <select name="shift" class="w-full text-xs border border-slate-300 rounded-lg p-2 bg-slate-50 focus:ring-2 focus:ring-blue-500" onchange="this.form.submit()">
+                    <option value="">All Shifts</option>
+                    <option value="Shift A" {% if selected_shift == 'Shift A' %}selected{% endif %}>Shift A (06:00 - 14:00)</option>
+                    <option value="Shift B" {% if selected_shift == 'Shift B' %}selected{% endif %}>Shift B (14:00 - 22:00)</option>
+                    <option value="Shift C" {% if selected_shift == 'Shift C' %}selected{% endif %}>Shift C (22:00 - 06:00)</option>
+                </select>
+            </div>
 
-            <a href="{% url 'dashboard' %}" class="text-sm text-slate-500 hover:text-slate-800 px-2 py-1.5">Reset</a>
+            <div>
+                <a href="{% url 'dashboard' %}" class="w-full inline-flex items-center justify-center py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition-colors">
+                    Reset Filter
+                </a>
+            </div>
         </form>
     </section>
 
-    <!-- Active Alarms Banner (if any) -->
+    <!-- Active In-Progress Breakdowns Banner (if any) -->
     {% if active_alarms %}
-    <div class="bg-red-50 border-l-4 border-red-500 p-4 rounded-xl shadow-sm">
-        <div class="flex items-center justify-between mb-2">
-            <h3 class="text-sm font-bold text-red-900 flex items-center gap-2">
-                <span class="w-3 h-3 rounded-full bg-red-600 animate-ping"></span>
-                ACTIVE BREAKDOWNS REQUIRING ATTENDANCE ({{ active_alarms|length }})
+    <div class="bg-amber-50 border border-amber-300 p-4 rounded-xl shadow-xs">
+        <div class="flex items-center justify-between mb-3">
+            <h3 class="text-xs font-bold text-amber-900 uppercase tracking-wider flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse"></span>
+                Active Breakdowns Currently Under Maintenance ({{ active_alarms|length }})
             </h3>
+            <span class="text-[11px] text-amber-700 font-semibold">Requires Technician Action</span>
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
             {% for t in active_alarms %}
-            <div class="bg-white p-3 rounded-lg border border-red-200 flex justify-between items-center shadow-xs">
-                <div>
-                    <div class="font-bold text-slate-900 text-sm">{{ t.machine.machine_code }} - {{ t.machine.name }}</div>
-                    <div class="text-xs text-red-600 font-medium">{{ t.focas_alarm_code|default:t.get_trigger_source_display }}</div>
-                    <div class="text-[11px] text-slate-500">Status: <span class="font-semibold text-slate-700">{{ t.get_status_display }}</span> | Alarmed: {{ t.alarm_time|timesince }} ago</div>
+            <div class="bg-white p-3 rounded-lg border border-amber-200 flex justify-between items-center shadow-xs">
+                <div class="min-w-0 pr-2">
+                    <div class="font-bold text-slate-900 text-sm truncate">{{ t.machine.machine_code }} - {{ t.machine.name }}</div>
+                    <div class="text-xs text-amber-700 font-semibold mt-0.5">
+                        {{ t.failure_sub_category.name|default:"Diagnosis in progress" }}
+                    </div>
+                    <div class="text-[11px] text-slate-500 mt-0.5">
+                        Reported: {{ t.alarm_time|timesince }} ago | Tech: {{ t.technician.username|default:"Unassigned" }}
+                    </div>
                 </div>
+                <a href="{% url 'ticket_detail' t.id %}" class="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-bold shadow-xs whitespace-nowrap">
+                    Update <i class="fa-solid fa-arrow-right ml-1"></i>
+                </a>
             </div>
             {% endfor %}
         </div>
     </div>
     {% endif %}
 
-    <!-- 4.a Fleet Status & Key Metrics KPI Row -->
+    <!-- Key Maintenance KPI Summary Row -->
     <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-        <!-- Running -->
-        <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
-            <div class="flex items-center justify-between text-emerald-600 mb-1">
-                <span class="text-xs font-semibold uppercase tracking-wider">Running CNC</span>
-                <i class="fa-solid fa-circle-play text-lg"></i>
-            </div>
-            <div class="text-3xl font-extrabold text-slate-900">{{ running_count }}</div>
-            <div class="text-xs text-slate-500 mt-1">{{ utilization_pct }}% Fleet Utilization</div>
-        </div>
-
-        <!-- Idle -->
-        <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
-            <div class="flex items-center justify-between text-amber-500 mb-1">
-                <span class="text-xs font-semibold uppercase tracking-wider">Idle CNC</span>
-                <i class="fa-solid fa-circle-pause text-lg"></i>
-            </div>
-            <div class="text-3xl font-extrabold text-slate-900">{{ idle_count }}</div>
-            <div class="text-xs text-slate-500 mt-1">Spindle Stopped / Setup</div>
-        </div>
-
-        <!-- Alarms -->
-        <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
-            <div class="flex items-center justify-between text-red-600 mb-1">
-                <span class="text-xs font-semibold uppercase tracking-wider">Breakdown / Alarm</span>
-                <i class="fa-solid fa-triangle-exclamation text-lg"></i>
-            </div>
-            <div class="text-3xl font-extrabold text-slate-900">{{ alarm_count }}</div>
-            <div class="text-xs text-slate-500 mt-1">E-Stop & Alarms</div>
-        </div>
-
-        <!-- 4.b MTTA (Response Speed) -->
+        <!-- 1. Total Incidents Logged -->
         <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
             <div class="flex items-center justify-between text-blue-600 mb-1">
-                <span class="text-xs font-semibold uppercase tracking-wider">Avg MTTA</span>
-                <i class="fa-solid fa-stopwatch text-lg"></i>
+                <span class="text-xs font-semibold uppercase tracking-wider">Total Breakdowns</span>
+                <i class="fa-solid fa-clipboard-list text-lg"></i>
             </div>
-            <div class="text-3xl font-extrabold text-slate-900">{{ avg_mtta_min }}<span class="text-sm font-normal text-slate-500 ml-1">min</span></div>
-            <div class="text-xs text-slate-500 mt-1">Alarm to QR Scan Arrival</div>
+            <div class="text-3xl font-extrabold text-slate-900">{{ total_tickets }}</div>
+            <div class="text-xs text-slate-500 mt-1">Logged in selected period</div>
         </div>
 
-        <!-- 4.b MTTR (Resolution Speed) -->
+        <!-- 2. Under Maintenance / In Progress -->
+        <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+            <div class="flex items-center justify-between text-amber-500 mb-1">
+                <span class="text-xs font-semibold uppercase tracking-wider">In Progress</span>
+                <i class="fa-solid fa-screwdriver-wrench text-lg"></i>
+            </div>
+            <div class="text-3xl font-extrabold text-amber-600">{{ active_breakdowns_count }}</div>
+            <div class="text-xs text-slate-500 mt-1">Active repair in shop</div>
+        </div>
+
+        <!-- 3. Resolved Breakdowns -->
+        <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+            <div class="flex items-center justify-between text-emerald-600 mb-1">
+                <span class="text-xs font-semibold uppercase tracking-wider">Resolved</span>
+                <i class="fa-solid fa-circle-check text-lg"></i>
+            </div>
+            <div class="text-3xl font-extrabold text-emerald-600">{{ resolved_tickets_count }}</div>
+            <div class="text-xs text-slate-500 mt-1">Repairs completed</div>
+        </div>
+
+        <!-- 4. Average MTTR (Resolution Speed) -->
         <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
             <div class="flex items-center justify-between text-purple-600 mb-1">
                 <span class="text-xs font-semibold uppercase tracking-wider">Avg MTTR</span>
-                <i class="fa-solid fa-clock-rotate-left text-lg"></i>
+                <i class="fa-solid fa-stopwatch text-lg"></i>
             </div>
             <div class="text-3xl font-extrabold text-slate-900">{{ avg_mttr_min }}<span class="text-sm font-normal text-slate-500 ml-1">min</span></div>
-            <div class="text-xs text-slate-500 mt-1">Mean Time To Repair</div>
+            <div class="text-xs text-slate-500 mt-1">Mean Time to Repair</div>
         </div>
 
-        <!-- 4.e Maintenance Cost -->
+        <!-- 5. Total Downtime Logged -->
+        <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+            <div class="flex items-center justify-between text-rose-600 mb-1">
+                <span class="text-xs font-semibold uppercase tracking-wider">Total Downtime</span>
+                <i class="fa-solid fa-clock-rotate-left text-lg"></i>
+            </div>
+            <div class="text-3xl font-extrabold text-slate-900">{{ total_downtime_hrs }}<span class="text-sm font-normal text-slate-500 ml-1">hrs</span></div>
+            <div class="text-xs text-slate-500 mt-1">Cumulative breakdown time</div>
+        </div>
+
+        <!-- 6. Total Spares & Maintenance Cost -->
         <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
             <div class="flex items-center justify-between text-indigo-600 mb-1">
                 <span class="text-xs font-semibold uppercase tracking-wider">Spares Cost</span>
                 <i class="fa-solid fa-indian-rupee-sign text-lg"></i>
             </div>
             <div class="text-2xl font-extrabold text-slate-900">₹{{ total_maintenance_cost|floatformat:0 }}</div>
-            <div class="text-xs text-slate-500 mt-1">{{ total_tickets }} Incidents Logged</div>
+            <div class="text-xs text-slate-500 mt-1">Parts & tooling consumed</div>
         </div>
     </div>
 
-    <!-- Charts Row 1: Fleet Distribution & 4M Failure Pareto -->
+    <!-- Charts Row 1: 4M Failure Root-Cause Pareto & Breakdown Frequency -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <!-- 4.a Fleet State Donut Chart -->
-        <div class="lg:col-span-4 bg-white p-5 rounded-xl shadow-sm border border-slate-200 flex flex-col justify-between">
-            <div class="flex items-center justify-between mb-4">
-                <h2 class="text-base font-bold text-slate-900">Fleet Status (Running vs Idle)</h2>
-                <span class="text-xs px-2 py-0.5 bg-slate-100 rounded text-slate-600 font-semibold">{{ total_machines }} CNCs</span>
-            </div>
-            <div class="relative h-64 flex items-center justify-center">
-                <canvas id="fleetStatusChart"></canvas>
-            </div>
-            <div class="grid grid-cols-3 gap-2 text-center text-xs pt-4 border-t border-slate-100 mt-2">
-                <div>
-                    <span class="block font-bold text-emerald-600 text-sm">{{ running_count }}</span>
-                    <span class="text-slate-500">Running</span>
-                </div>
-                <div>
-                    <span class="block font-bold text-amber-500 text-sm">{{ idle_count }}</span>
-                    <span class="text-slate-500">Idle</span>
-                </div>
-                <div>
-                    <span class="block font-bold text-red-600 text-sm">{{ alarm_count }}</span>
-                    <span class="text-slate-500">Alarm / Down</span>
-                </div>
-            </div>
-        </div>
-
-        <!-- 4.d 4M Root-Cause Pareto Analysis -->
-        <div class="lg:col-span-8 bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+        <!-- 4M Root-Cause Analysis -->
+        <div class="lg:col-span-6 bg-white p-5 rounded-xl shadow-sm border border-slate-200 flex flex-col justify-between">
             <div class="flex items-center justify-between mb-4">
                 <div>
-                    <h2 class="text-base font-bold text-slate-900">4M Failure Root-Cause Analysis</h2>
+                    <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                        <i class="fa-solid fa-sitemap text-blue-600"></i> 4M Failure Root-Cause Analysis
+                    </h2>
                     <p class="text-xs text-slate-500">Distribution across Man, Machine, Material, Method</p>
                 </div>
-                <div class="flex gap-1 text-xs">
-                    <span class="px-2 py-0.5 bg-blue-50 text-blue-700 rounded font-medium">Pareto Analysis</span>
-                </div>
+                <span class="px-2 py-0.5 bg-blue-50 text-blue-700 text-xs font-bold rounded">Root-Cause</span>
             </div>
             <div class="h-64">
                 <canvas id="fourMParetoChart"></canvas>
             </div>
         </div>
-    </div>
 
-    <!-- Charts Row 2: Breakdown Frequency & Maintenance Costs -->
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <!-- 4.c Machine Breakdown Frequency (Failures per machine) -->
-        <div class="lg:col-span-6 bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+        <!-- Breakdown Frequency per CNC Machine -->
+        <div class="lg:col-span-6 bg-white p-5 rounded-xl shadow-sm border border-slate-200 flex flex-col justify-between">
             <div class="flex items-center justify-between mb-4">
                 <div>
-                    <h2 class="text-base font-bold text-slate-900">Breakdown Frequency per CNC Machine</h2>
-                    <p class="text-xs text-slate-500">Identification of recurring / bad-actor machines</p>
+                    <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                        <i class="fa-solid fa-chart-column text-rose-500"></i> Breakdown Frequency by CNC Machine
+                    </h2>
+                    <p class="text-xs text-slate-500">Most frequent breakdown occurrences across the fleet</p>
                 </div>
+                <span class="px-2 py-0.5 bg-rose-50 text-rose-700 text-xs font-bold rounded">Frequency</span>
             </div>
             <div class="h-64">
                 <canvas id="breakdownFrequencyChart"></canvas>
             </div>
         </div>
+    </div>
 
-        <!-- 4.e Maintenance Cost Breakdown per Machine -->
-        <div class="lg:col-span-6 bg-white p-5 rounded-xl shadow-sm border border-slate-200">
-            <div class="flex items-center justify-between mb-4">
-                <div>
-                    <h2 class="text-base font-bold text-slate-900">Maintenance Cost per CNC (₹)</h2>
-                    <p class="text-xs text-slate-500">Aggregated spare parts and tooling consumption</p>
-                </div>
+    <!-- Charts Row 2: Maintenance Cost by Machine -->
+    <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+        <div class="flex items-center justify-between mb-4">
+            <div>
+                <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                    <i class="fa-solid fa-toolbox text-indigo-600"></i> Spare Parts Cost per CNC Machine (₹)
+                </h2>
+                <p class="text-xs text-slate-500">Parts replacement & tooling cost consumed per machine in selected period</p>
             </div>
-            <div class="h-64">
-                <canvas id="maintenanceCostChart"></canvas>
-            </div>
+            <span class="px-2.5 py-1 bg-indigo-50 text-indigo-700 text-xs font-bold rounded">Costing</span>
+        </div>
+        <div class="h-64">
+            <canvas id="maintenanceCostChart"></canvas>
         </div>
     </div>
 
-    <!-- Machine Reliability Table (MTBF & Availability) -->
+    <!-- Machine Breakdown Summary Table -->
     <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
         <div class="p-4 border-b border-slate-200 flex justify-between items-center bg-slate-50/50">
             <div>
-                <h3 class="text-base font-bold text-slate-900">CNC Machine Reliability Ranking (MTBF & Availability)</h3>
-                <p class="text-xs text-slate-500">Calculated over selected period ({{ days }} days)</p>
+                <h3 class="text-base font-bold text-slate-900">CNC Fleet Breakdown & Downtime Summary</h3>
+                <p class="text-xs text-slate-500">Aggregated breakdown count, total downtime, and spares cost ({{ days }} days)</p>
             </div>
             <div class="flex space-x-2">
-                <a href="{% url 'export_excel' %}" class="inline-flex items-center px-3 py-1.5 border border-slate-300 rounded-lg text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 shadow-xs">
+                <a href="{% url 'export_excel' %}" class="inline-flex items-center px-3 py-1.5 border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 shadow-xs">
                     <i class="fa-solid fa-file-excel text-emerald-600 mr-1.5"></i> Export Excel
                 </a>
-                <a href="{% url 'export_pdf' %}" class="inline-flex items-center px-3 py-1.5 border border-slate-300 rounded-lg text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 shadow-xs">
+                <a href="{% url 'export_pdf' %}" class="inline-flex items-center px-3 py-1.5 border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 shadow-xs">
                     <i class="fa-solid fa-file-pdf text-red-600 mr-1.5"></i> Export PDF
                 </a>
             </div>
@@ -232,40 +248,39 @@
                     <tr>
                         <th class="py-3 px-4 text-left">Machine Code</th>
                         <th class="py-3 px-4 text-left">Machine Name</th>
-                        <th class="py-3 px-4 text-center">Failures (Count)</th>
-                        <th class="py-3 px-4 text-center">Downtime (Hours)</th>
-                        <th class="py-3 px-4 text-center">MTBF (Hours)</th>
-                        <th class="py-3 px-4 text-center">Availability (%)</th>
+                        <th class="py-3 px-4 text-left">Line</th>
+                        <th class="py-3 px-4 text-center">Breakdowns</th>
+                        <th class="py-3 px-4 text-center">Total Downtime</th>
+                        <th class="py-3 px-4 text-right">Spares Cost (₹)</th>
                         <th class="py-3 px-4 text-center">Action</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
-                    {% for item in machine_reliability %}
+                    {% for item in machine_summary %}
                     <tr class="hover:bg-slate-50/80 transition-colors">
                         <td class="py-3 px-4 font-bold text-blue-600">
                             <a href="{% url 'machine_detail' item.code %}" class="hover:underline">{{ item.code }}</a>
                         </td>
-                        <td class="py-3 px-4 text-slate-800">{{ item.name }}</td>
-                        <td class="py-3 px-4 text-center font-semibold">
-                            <span class="inline-block px-2 py-0.5 rounded-full text-xs {% if item.count > 3 %}bg-red-100 text-red-700{% elif item.count > 0 %}bg-amber-100 text-amber-700{% else %}bg-emerald-100 text-emerald-700{% endif %}">
+                        <td class="py-3 px-4 text-slate-800 font-medium">{{ item.name }}</td>
+                        <td class="py-3 px-4 text-slate-500 text-xs">{{ item.line }}</td>
+                        <td class="py-3 px-4 text-center font-bold">
+                            <span class="inline-block px-2.5 py-0.5 rounded-full text-xs {% if item.count >= 4 %}bg-red-100 text-red-800{% elif item.count > 0 %}bg-amber-100 text-amber-800{% else %}bg-slate-100 text-slate-700{% endif %}">
                                 {{ item.count }}
                             </span>
                         </td>
-                        <td class="py-3 px-4 text-center text-slate-600">{{ item.downtime_hrs }} hrs</td>
-                        <td class="py-3 px-4 text-center font-bold text-slate-800">{{ item.mtbf }} hrs</td>
-                        <td class="py-3 px-4 text-center">
-                            <div class="flex items-center justify-center gap-2">
-                                <span class="font-semibold text-xs {% if item.availability >= 90 %}text-emerald-600{% elif item.availability >= 75 %}text-amber-600{% else %}text-red-600{% endif %}">
-                                    {{ item.availability }}%
-                                </span>
-                                <div class="w-16 bg-slate-200 rounded-full h-1.5">
-                                    <div class="{% if item.availability >= 90 %}bg-emerald-500{% elif item.availability >= 75 %}bg-amber-500{% else %}bg-red-500{% endif %} h-1.5 rounded-full" style="width: {{ item.availability }}%"></div>
-                                </div>
-                            </div>
+                        <td class="py-3 px-4 text-center text-xs text-slate-700 font-medium">
+                            {% if item.downtime_hrs > 0 %}
+                                {{ item.downtime_hrs }} hrs
+                            {% else %}
+                                {{ item.downtime_min }} min
+                            {% endif %}
+                        </td>
+                        <td class="py-3 px-4 text-right font-bold text-slate-900">
+                            ₹{{ item.cost|floatformat:2 }}
                         </td>
                         <td class="py-3 px-4 text-center">
-                            <a href="{% url 'qr_print' item.code %}" target="_blank" class="text-slate-400 hover:text-slate-700 text-xs" title="Print QR Sticker">
-                                <i class="fa-solid fa-qrcode text-base"></i>
+                            <a href="{% url 'record_breakdown' %}?machine_code={{ item.code }}" class="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded text-xs font-semibold transition-colors" title="Record Breakdown for this CNC">
+                                <i class="fa-solid fa-wrench text-[10px]"></i> Record
                             </a>
                         </td>
                     </tr>
@@ -279,128 +294,165 @@
         </div>
     </div>
 
+    <!-- Recent Breakdown Incident Log -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="p-4 border-b border-slate-200 flex justify-between items-center bg-slate-50/50">
+            <div>
+                <h3 class="text-base font-bold text-slate-900">Recent Breakdown Logs</h3>
+                <p class="text-xs text-slate-500">Latest maintenance breakdown records and resolution status</p>
+            </div>
+            <a href="{% url 'ticket_list' %}" class="text-xs text-blue-600 hover:text-blue-800 font-bold flex items-center gap-1">
+                View All Breakdowns <i class="fa-solid fa-arrow-right text-[10px]"></i>
+            </a>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-slate-200 text-sm">
+                <thead class="bg-slate-50 text-slate-600 text-xs uppercase font-semibold">
+                    <tr>
+                        <th class="py-3 px-4 text-left">Ticket #</th>
+                        <th class="py-3 px-4 text-left">Machine</th>
+                        <th class="py-3 px-4 text-left">Technician</th>
+                        <th class="py-3 px-4 text-left">Reported Time</th>
+                        <th class="py-3 px-4 text-left">4M Cause</th>
+                        <th class="py-3 px-4 text-center">Status</th>
+                        <th class="py-3 px-4 text-right">Spares Cost (₹)</th>
+                        <th class="py-3 px-4 text-center">Action</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for t in recent_tickets %}
+                    <tr class="hover:bg-slate-50/80 transition-colors">
+                        <td class="py-3 px-4 font-bold text-blue-600">
+                            <a href="{% url 'ticket_detail' t.id %}" class="hover:underline">{{ t.ticket_number }}</a>
+                        </td>
+                        <td class="py-3 px-4 text-slate-900 font-semibold">{{ t.machine.machine_code }}</td>
+                        <td class="py-3 px-4 text-slate-700 text-xs">{{ t.technician.username|default:"Unassigned" }}</td>
+                        <td class="py-3 px-4 text-slate-600 text-xs">{{ t.alarm_time|date:"d M Y H:i" }}</td>
+                        <td class="py-3 px-4 text-xs text-slate-700">
+                            {% if t.failure_sub_category %}
+                                <span class="font-bold text-slate-800">[{{ t.failure_sub_category.category.code }}]</span> {{ t.failure_sub_category.name }}
+                            {% else %}-{% endif %}
+                        </td>
+                        <td class="py-3 px-4 text-center">
+                            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase
+                                {% if t.status == 'OPEN_ALARM' %}bg-red-100 text-red-800
+                                {% elif t.status == 'ACKNOWLEDGED' %}bg-amber-100 text-amber-800
+                                {% elif t.status == 'UNDER_REPAIR' %}bg-blue-100 text-blue-800
+                                {% elif t.status == 'RESOLVED' %}bg-emerald-100 text-emerald-800
+                                {% else %}bg-green-100 text-green-900{% endif %}">
+                                {{ t.get_status_display }}
+                            </span>
+                        </td>
+                        <td class="py-3 px-4 text-right font-bold text-slate-900">
+                            ₹{{ t.total_spares_cost|floatformat:2 }}
+                        </td>
+                        <td class="py-3 px-4 text-center">
+                            <a href="{% url 'ticket_detail' t.id %}" class="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-semibold shadow-xs">
+                                View / Edit
+                            </a>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="8" class="py-6 text-center text-slate-400 text-xs">No recent breakdown logs.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
 </div>
 {% endblock %}
 
 {% block extra_scripts %}
 <script>
     // -------------------------------------------------------------------------
-    // 1. Chart: Fleet Status (Running vs Idle vs Alarm)
+    // 1. Chart: 4M Failure Root-Cause Analysis
     // -------------------------------------------------------------------------
-    const fleetCtx = document.getElementById('fleetStatusChart').getContext('2d');
-    new Chart(fleetCtx, {
-        type: 'doughnut',
-        data: {
-            labels: ['Running', 'Idle', 'Alarm/E-Stop', 'Maintenance', 'Offline'],
-            datasets: [{
-                data: [{{ running_count }}, {{ idle_count }}, {{ alarm_count }}, {{ maintenance_count }}, {{ offline_count }}],
-                backgroundColor: ['#10b981', '#f59e0b', '#ef4444', '#3b82f6', '#9ca3af'],
-                borderWidth: 2,
-                borderColor: '#ffffff',
-                hoverOffset: 4
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            cutout: '72%',
-            plugins: {
-                legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } }
-            }
-        }
-    });
+    const fourMCtx = document.getElementById('fourMParetoChart');
+    if (fourMCtx) {
+        const catLabels = [{% for c in category_summary %}'{{ c.failure_sub_category__category__name }}',{% empty %}'No Data'{% endfor %}];
+        const catCounts = [{% for c in category_summary %}{{ c.count }},{% empty %}0{% endfor %}];
 
-    // -------------------------------------------------------------------------
-    // 2. Chart: 4M Failure Root-Cause Pareto
-    // -------------------------------------------------------------------------
-    const fourMCtx = document.getElementById('fourMParetoChart').getContext('2d');
-    const catLabels = [{% for c in category_summary %}'{{ c.failure_sub_category__category__name }}',{% empty %}'No Data'{% endfor %}];
-    const catCounts = [{% for c in category_summary %}{{ c.count }},{% empty %}0{% endfor %}];
-
-    new Chart(fourMCtx, {
-        type: 'bar',
-        data: {
-            labels: catLabels,
-            datasets: [{
-                label: 'Failure Count',
-                data: catCounts,
-                backgroundColor: ['#3b82f6', '#ef4444', '#f59e0b', '#10b981'],
-                borderRadius: 6
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: {
-                legend: { display: false }
+        new Chart(fourMCtx.getContext('2d'), {
+            type: 'bar',
+            data: {
+                labels: catLabels,
+                datasets: [{
+                    label: 'Failure Count',
+                    data: catCounts,
+                    backgroundColor: ['#3b82f6', '#ef4444', '#f59e0b', '#10b981', '#8b5cf6'],
+                    borderRadius: 6
+                }]
             },
-            scales: {
-                y: { beginAtZero: true, ticks: { precision: 0 } }
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false }
+                },
+                scales: {
+                    y: { beginAtZero: true, ticks: { precision: 0 } }
+                }
             }
-        }
-    });
+        });
+    }
 
     // -------------------------------------------------------------------------
-    // 3. Chart: Breakdown Frequency per Machine
+    // 2. Chart: Breakdown Frequency per Machine
     // -------------------------------------------------------------------------
-    const freqCtx = document.getElementById('breakdownFrequencyChart').getContext('2d');
-    const machineCodes = [{% for item in machine_reliability %}'{{ item.code }}',{% empty %}'None'{% endfor %}];
-    const machineFailures = [{% for item in machine_reliability %}{{ item.count }},{% empty %}0{% endfor %}];
+    const freqCtx = document.getElementById('breakdownFrequencyChart');
+    if (freqCtx) {
+        const machineCodes = [{% for item in machine_summary|slice:":10" %}'{{ item.code }}',{% empty %}'None'{% endfor %}];
+        const machineFailures = [{% for item in machine_summary|slice:":10" %}{{ item.count }},{% empty %}0{% endfor %}];
 
-    new Chart(freqCtx, {
-        type: 'bar',
-        data: {
-            labels: machineCodes,
-            datasets: [{
-                label: 'Number of Breakdowns',
-                data: machineFailures,
-                backgroundColor: '#f87171',
-                borderRadius: 6
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: { legend: { display: false } },
-            scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
-        }
-    });
+        new Chart(freqCtx.getContext('2d'), {
+            type: 'bar',
+            data: {
+                labels: machineCodes,
+                datasets: [{
+                    label: 'Breakdowns Count',
+                    data: machineFailures,
+                    backgroundColor: '#f87171',
+                    borderRadius: 6
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+            }
+        });
+    }
 
     // -------------------------------------------------------------------------
-    // 4. Chart: Maintenance Cost per Machine
+    // 3. Chart: Maintenance Spares Cost per Machine (₹)
     // -------------------------------------------------------------------------
-    const costCtx = document.getElementById('maintenanceCostChart').getContext('2d');
-    const costMachines = [{% for c in cost_by_machine %}'{{ c.machine__machine_code }}',{% empty %}'None'{% endfor %}];
-    const costValues = [{% for c in cost_by_machine %}{{ c.cost|default:0 }},{% empty %}0{% endfor %}];
+    const costCtx = document.getElementById('maintenanceCostChart');
+    if (costCtx) {
+        const costMachines = [{% for c in cost_by_machine %}'{{ c.machine__machine_code }}',{% empty %}'None'{% endfor %}];
+        const costValues = [{% for c in cost_by_machine %}{{ c.cost|default:0 }},{% empty %}0{% endfor %}];
 
-    new Chart(costCtx, {
-        type: 'bar',
-        data: {
-            labels: costMachines,
-            datasets: [{
-                label: 'Spares Cost (₹)',
-                data: costValues,
-                backgroundColor: '#6366f1',
-                borderRadius: 6
-            }]
-        },
-        options: {
-            indexAxis: 'y',
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: { legend: { display: false } },
-            scales: { x: { beginAtZero: true } }
-        }
-    });
-
-    // Auto-refresh data every 10 seconds
-    setInterval(() => {
-        fetch("{% url 'api_dashboard_data' %}")
-            .then(res => res.json())
-            .then(data => {
-                // If new alarm occurred, play chime if desired
-            })
-            .catch(err => console.error(err));
-    }, 10000);
+        new Chart(costCtx.getContext('2d'), {
+            type: 'bar',
+            data: {
+                labels: costMachines,
+                datasets: [{
+                    label: 'Spares Cost (₹)',
+                    data: costValues,
+                    backgroundColor: '#6366f1',
+                    borderRadius: 6
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: { y: { beginAtZero: true } }
+            }
+        });
+    }
 </script>
 {% endblock %}
