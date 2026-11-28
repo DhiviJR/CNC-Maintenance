@@ -78,7 +78,7 @@ WSGI_APPLICATION = 'cnc_project.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.mysql',
-        'NAME': 'cnc_maintenance_db_test1',
+        'NAME': 'cnc_maintenance_db_minda',
         'USER': 'root',
         'PASSWORD': 'root',
         'HOST': '127.0.0.1',

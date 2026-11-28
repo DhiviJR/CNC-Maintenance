@@ -73,13 +73,12 @@
             </div>
 
             <div>
-                <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">4M Category</label>
+                <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Category</label>
                 <select name="category" class="w-full text-xs border border-slate-300 rounded-lg p-2 bg-slate-50" onchange="this.form.submit()">
-                    <option value="">All 4M Categories</option>
-                    <option value="MAN" {% if selected_category == 'MAN' %}selected{% endif %}>Man</option>
-                    <option value="MACHINE" {% if selected_category == 'MACHINE' %}selected{% endif %}>Machine</option>
-                    <option value="MATERIAL" {% if selected_category == 'MATERIAL' %}selected{% endif %}>Material</option>
-                    <option value="METHOD" {% if selected_category == 'METHOD' %}selected{% endif %}>Method</option>
+                    <option value="">All Categories</option>
+                    <option value="MECHANICAL" {% if selected_category == 'MECHANICAL' %}selected{% endif %}>Mechanical</option>
+                    <option value="ELECTRICAL" {% if selected_category == 'ELECTRICAL' %}selected{% endif %}>Electrical</option>
+                    <option value="HYDRAULIC" {% if selected_category == 'HYDRAULIC' %}selected{% endif %}>Hydraulic</option>
                 </select>
             </div>
 
@@ -107,7 +106,7 @@
                         <th class="py-3 px-4 text-left">Technician</th>
                         {% endif %}
                         <th class="py-3 px-4 text-center">MTTR</th>
-                        <th class="py-3 px-4 text-left">4M Cause</th>
+                        <th class="py-3 px-4 text-left">Failure Cause</th>
                         <th class="py-3 px-4 text-right">Spares Cost</th>
                         <th class="py-3 px-4 text-center">Action</th>
                     </tr>

@@ -130,24 +130,27 @@ class CNCMachine(models.Model):
 
 class FailureCategory(models.Model):
     CATEGORY_CHOICES = [
+        ('MECHANICAL', 'Mechanical'),
+        ('ELECTRICAL', 'Electrical'),
+        ('HYDRAULIC', 'Hydraulic'),
         ('MAN', 'Man (Personnel / Human Factor)'),
         ('MACHINE', 'Machine (Mechanical / Electrical Equipment)'),
         ('MATERIAL', 'Material (Raw Stock / Workpiece Defect)'),
         ('METHOD', 'Method (Program / Process / Feeds & Speeds)'),
     ]
 
-    code = models.CharField(max_length=20, unique=True, choices=CATEGORY_CHOICES)
+    code = models.CharField(max_length=30, unique=True, choices=CATEGORY_CHOICES)
     name = models.CharField(max_length=50)
     description = models.TextField(blank=True)
     is_active = models.BooleanField(default=True)
 
     class Meta:
-        verbose_name = "4M Failure Category"
-        verbose_name_plural = "4M Failure Categories"
+        verbose_name = "Failure Category"
+        verbose_name_plural = "Failure Categories"
         ordering = ['code']
 
     def __str__(self):
-        return f"{self.get_code_display()}"
+        return f"{self.name}"
 
 
 class FailureSubCategory(models.Model):
@@ -158,12 +161,12 @@ class FailureSubCategory(models.Model):
     is_active = models.BooleanField(default=True)
 
     class Meta:
-        verbose_name = "4M Failure Sub-Category"
-        verbose_name_plural = "4M Failure Sub-Categories"
+        verbose_name = "Failure Sub-Category"
+        verbose_name_plural = "Failure Sub-Categories"
         ordering = ['category', 'sub_category_code']
 
     def __str__(self):
-        return f"[{self.category.code}] {self.sub_category_code} - {self.name}"
+        return f"[{self.category.name}] {self.sub_category_code} - {self.name}"
 
 
 class SparePart(models.Model):
